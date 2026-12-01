@@ -1,0 +1,16 @@
+#!/usr/bin/env bash
+# Deploys the GitHub `staging` branch (never your local files) to https://staging.portal.advivify.com.
+# Prod (/srv/portal, pm2 "portal") is not touched. Run from the repo root: ops/deploy-staging
+set -euo pipefail
+SSH="ssh -i $HOME/.ssh/advivify_vps -o BatchMode=yes root@189.72.151.24"
+
+git fetch -q origin staging
+REV=$(git rev-parse --short origin/staging)
+echo "Deploying origin/staging @ $REV"
+
+git archive --format=tar.gz origin/staging:lms | $SSH "set -e
+  cd /srv/portal-staging && rm -rf app lib prisma public && tar -xzf - && echo $REV > REVISION
+  chown -R portal:portal /srv/portal-staging
+  sudo -u portal bash -c 'npm ci --no-audit --no-fund >/dev/null 2>&1 && npx prisma migrate deploy | tail -1 && npm run build 2>&1 | tail -2'
+  sudo -u portal pm2 restart portal-staging --update-env >/dev/null
+  sleep 4; curl -s -o /dev/null -w 'staging login page: %{http_code}\n' -H 'Host: staging.portal.advivify.com' http://127.0.0.1:3001/login"
