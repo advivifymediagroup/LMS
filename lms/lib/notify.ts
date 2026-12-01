@@ -220,6 +220,26 @@ export async function sendPasswordReset(user: User, url: string) {
   );
 }
 
+/** Go-live invite: Employee ID + a one-time password that must be changed at first login. */
+export const welcomeEmail = (user: User, password: string) => {
+  const login = appUrl("/login");
+  return {
+    to: [user.email],
+    subject: "Your Advivify Portal account is ready",
+    text: `Hi ${first(user.name)},\n\nYour Advivify Portal account is ready.\n\nLog in: ${login}\nEmployee ID: ${user.employeeId}\nTemporary password: ${password}\n\nYou'll be asked to set your own password the first time you log in. If your work email is a Google account, you can also use "Sign in with Google".\n\nDon't share this password with anyone.`,
+    html: renderEmail({
+      preheader: "Log in with your Employee ID and set your own password.",
+      eyebrow: "Welcome",
+      title: "Your portal account is ready",
+      intro: `Hi ${first(user.name)}, the Advivify Portal is where you apply for leave, track tasks and reports, and, for Sales, Delivery and Finance, manage affiliate validations.`,
+      rows: [["Employee ID", user.employeeId], ["Temporary password", password]],
+      buttons: [{ label: "Log in to the portal", href: login, primary: true }],
+      fine: `You'll set your own password the first time you log in. If your work email is a Google account, "Sign in with Google" works too. Button not working? Paste this into your browser: ${login}`,
+      footer: "Don't share this password. If you didn't expect this email, tell HR.",
+    }),
+  };
+};
+
 /** Admin → Settings "Send test email". Throws, so the admin sees SMTP errors. */
 export const testEmail = (to: string) => ({
   to: [to],
