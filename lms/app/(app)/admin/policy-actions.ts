@@ -12,6 +12,7 @@ import { sendMail, type SmtpSettings } from "@/lib/mail";
 import { testEmail } from "@/lib/notify";
 import type { FormState } from "./actions";
 import { writeAudit } from "@/lib/audit";
+import { AGENTS, type AgentName } from "@/lib/ai/config";
 
 const halfDays = z.coerce.number().min(0).max(366).refine((d) => d * 2 === Math.round(d * 2), "Use multiples of 0.5");
 const wholeDays = z.coerce.number().int().min(0).max(366);
@@ -165,4 +166,24 @@ export async function runJobsNow(_: FormState): Promise<FormState> {
 export async function sendRemindersNow(_: FormState): Promise<FormState> {
   await requireUser(["ADMIN"]);
   return { ok: `Sent ${await runDailyReminder(await todayIso(), true)} reminder email(s).` };
+}
+
+// ---------- AI agents ----------
+
+const agentSchema = z.object({ monthlyCapUsd: z.coerce.number().min(0).max(1000) });
+
+/** Kill switch and monthly cap for one agent. Takes effect on the next question; no deploy. */
+export async function saveAgentSetting(agent: string, _: FormState, form: FormData): Promise<FormState> {
+  const actor = await requireUser(["ADMIN"]);
+  if (!(agent in AGENTS)) return { error: "Unknown agent." };
+  const parsed = agentSchema.safeParse(Object.fromEntries(form));
+  if (!parsed.success) return { error: "Monthly limit must be between 0 and 1000 dollars." };
+  const data = { enabled: flag(form, "enabled"), monthlyCapUsd: parsed.data.monthlyCapUsd };
+  await db.$transaction(async (tx) => {
+    const before = await tx.agentSetting.findUnique({ where: { agent } });
+    await tx.agentSetting.upsert({ where: { agent }, create: { agent, ...data }, update: data });
+    await writeAudit(tx, { actorId: actor.id, action: "UPDATE", entityType: "AGENT_SETTING", entityId: agent, before, after: data });
+  });
+  revalidatePath("/admin/settings");
+  return { ok: `${AGENTS[agent as AgentName]} ${data.enabled ? "on" : "off"}, limit $${data.monthlyCapUsd} a month.` };
 }

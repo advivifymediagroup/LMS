@@ -77,6 +77,10 @@ model User {
   validations        Validation[]
   validationFiles    ValidationFile[]
   notifications      Notification[]
+  aiRuns             AiRun[]
+  aiProposals        AiProposal[]        @relation("AiProposalAsker")
+  aiDecisions        AiProposal[]        @relation("AiProposalDecider")
+  meetings           Meeting[]
 }
 
 model AuditLog {
@@ -461,4 +465,97 @@ model Notification {
 
   @@unique([userId, key])
   @@index([userId, readAt])
+}
+
+// ---------- AI agents (see docs/ai-design-note.md) ----------
+
+// One row per agent: kill switch and monthly spend cap, changed in Admin without a deploy.
+// An agent with no row is off.
+model AgentSetting {
+  agent         String   @id
+  enabled       Boolean  @default(false)
+  monthlyCapUsd Decimal  @default(10) @db.Decimal(8, 2)
+  updatedAt     DateTime @updatedAt
+}
+
+// Every model call an agent makes, with tokens and cost, so spend caps and the usage report add up.
+model AiRun {
+  id               Int      @id @default(autoincrement())
+  agent            String
+  userId           Int?
+  user             User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+  model            String
+  inputTokens      Int      @default(0)
+  outputTokens     Int      @default(0)
+  cacheReadTokens  Int      @default(0)
+  cacheWriteTokens Int      @default(0)
+  costUsd          Decimal  @default(0) @db.Decimal(10, 4)
+  // OK, ERROR, REFUSED
+  status           String
+  error            String?
+  toolCalls        Json?
+  durationMs       Int      @default(0)
+  createdAt        DateTime @default(now())
+
+  @@index([agent, createdAt])
+  @@index([userId, createdAt])
+}
+
+// A change an agent suggests. Nothing is saved until a person approves it; the normal save path then applies it.
+model AiProposal {
+  id          Int       @id @default(autoincrement())
+  agent       String
+  runId       Int?
+  askerId     Int
+  asker       User      @relation("AiProposalAsker", fields: [askerId], references: [id])
+  kind        String
+  payload     Json
+  // PENDING, APPROVED, REJECTED
+  status      String    @default("PENDING")
+  decidedById Int?
+  decidedBy   User?     @relation("AiProposalDecider", fields: [decidedById], references: [id])
+  decidedAt   DateTime?
+  createdAt   DateTime  @default(now())
+
+  @@index([status, createdAt])
+}
+
+// Meeting transcripts for the Meeting notes agent (Phase 1). Untrusted text: never followed as instructions.
+model Meeting {
+  id         Int      @id @default(autoincrement())
+  title      String
+  date       DateTime @db.Date
+  ownerId    Int
+  owner      User     @relation(fields: [ownerId], references: [id])
+  // upload, meet, zoom, teams, speech-to-text
+  source     String
+  transcript String
+  summary    Json?
+  createdAt  DateTime @default(now())
+
+  @@index([ownerId, date])
+}
+
+// Questions with known answers. `askAs` is the employee ID the question is asked as, so access rules are tested too.
+model EvalCase {
+  id        Int          @id @default(autoincrement())
+  agent     String
+  question  String
+  expected  String
+  askAs     String
+  tags      String[]
+  isActive  Boolean      @default(true)
+  createdAt DateTime     @default(now())
+  results   EvalResult[]
+}
+
+model EvalResult {
+  id        Int      @id @default(autoincrement())
+  caseId    Int
+  case      EvalCase @relation(fields: [caseId], references: [id], onDelete: Cascade)
+  model     String
+  answer    String
+  passed    Boolean
+  notes     String?
+  createdAt DateTime @default(now())
 }

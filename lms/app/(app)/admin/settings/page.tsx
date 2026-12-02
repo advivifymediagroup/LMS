@@ -1,8 +1,10 @@
 import { requireUser } from "@/lib/auth";
 import { getSetting } from "@/lib/leave";
 import type { SmtpSettings } from "@/lib/mail";
+import { db } from "@/lib/db";
+import { AGENTS, monthStart } from "@/lib/ai/config";
 import { ActionForm } from "../../action-form";
-import { runJobsNow, saveSettings, sendRemindersNow, sendTestEmail } from "../policy-actions";
+import { runJobsNow, saveAgentSetting, saveSettings, sendRemindersNow, sendTestEmail } from "../policy-actions";
 
 const DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
@@ -17,6 +19,11 @@ export default async function SettingsPage() {
     getSetting<SmtpSettings | null>("smtp", null),
     getSetting("validationReminderDays", 7),
   ]);
+  const [agentSettings, spend] = await Promise.all([
+    db.agentSetting.findMany(),
+    db.aiRun.groupBy({ by: ["agent"], where: { createdAt: { gte: monthStart() } }, _sum: { costUsd: true }, _count: true }),
+  ]);
+  const hasKey = !!process.env.ANTHROPIC_API_KEY;
 
   return (
     <div className="max-w-3xl space-y-6">
@@ -100,6 +107,30 @@ export default async function SettingsPage() {
         <ActionForm action={sendRemindersNow} submit="Send reminders now" submitClass="btn">
           <p className="text-sm text-gray-600">Approvers get a daily digest of pending requests after 9:00.</p>
         </ActionForm>
+      </div>
+
+      <h2 className="pt-2 font-medium">AI agents</h2>
+      {!hasKey && <p className="text-sm text-gray-600">No Claude API key is set on the server, so every agent is off until one is added.</p>}
+      <div className="grid gap-4 sm:grid-cols-2">
+        {Object.entries(AGENTS).map(([agent, label]) => {
+          const s = agentSettings.find((a) => a.agent === agent);
+          const used = spend.find((r) => r.agent === agent);
+          return (
+            <ActionForm key={agent} action={saveAgentSetting.bind(null, agent)} submit="Save" submitClass="btn">
+              <p className="font-medium">{label}</p>
+              <label className="flex items-center gap-2 text-sm">
+                <input type="checkbox" name="enabled" defaultChecked={s?.enabled ?? false} /> On
+              </label>
+              <div>
+                <label className="label" htmlFor={`cap-${agent}`}>Monthly limit (USD)</label>
+                <input className="input" id={`cap-${agent}`} name="monthlyCapUsd" type="number" min={0} max={1000} step="0.01" defaultValue={Number(s?.monthlyCapUsd ?? 10)} required />
+              </div>
+              <p className="text-xs text-gray-500">
+                This month: ${Number(used?._sum.costUsd ?? 0).toFixed(2)} over {used?._count ?? 0} question(s). When the limit is reached it shows &ldquo;unavailable&rdquo; until next month.
+              </p>
+            </ActionForm>
+          );
+        })}
       </div>
     </div>
   );
