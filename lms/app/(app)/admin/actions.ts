@@ -124,6 +124,54 @@ export async function resetPassword(id: number, _: FormState): Promise<FormState
   return { ok: "Password reset. Share it privately; they must change it on next login.", tempPassword: pw };
 }
 
+// Records that must be kept for history. A user with any of these is deactivated instead of deleted.
+const KEPT_RECORDS = {
+  leaves: "leave request",
+  decisions: "leave decision",
+  ledgerEntries: "balance adjustment made",
+  tasksCreated: "task created",
+  performanceReports: "monthly report",
+  invoicesCreated: "invoice",
+  validations: "validation",
+  validationFiles: "validation file",
+  documents: "policy document",
+  aiProposals: "AI proposal",
+  aiDecisions: "AI proposal decision",
+  meetings: "meeting",
+} as const;
+
+/**
+ * Permanently deletes a user who has no work history, e.g. one added by mistake.
+ * Their automatic leave credits, password reset links and notifications go too; direct reports lose their approver,
+ * tasks assigned to them become unassigned, and audit entries stay with the actor cleared.
+ */
+export async function deleteUser(id: number) {
+  const actor = await requireUser(["ADMIN"]);
+  const back = (error: string) => redirect(`/admin/users/${id}?error=${encodeURIComponent(error)}`);
+  if (id === actor.id) back("You can't delete your own account.");
+  const user = await db.user.findUnique({ where: { id }, include: { _count: { select: Object.fromEntries(Object.keys(KEPT_RECORDS).map((k) => [k, true])) } } });
+  if (!user) redirect("/admin/users");
+  const counts = user._count as Record<keyof typeof KEPT_RECORDS, number>;
+  const kept = (Object.keys(KEPT_RECORDS) as (keyof typeof KEPT_RECORDS)[]).filter((k) => counts[k] > 0).map((k) => `${counts[k]} ${KEPT_RECORDS[k]}${counts[k] > 1 ? "s" : ""}`);
+  if (kept.length) back(`${user.name} has ${kept.join(", ")}, which must be kept. Untick Active to deactivate them instead.`);
+
+  await db.$transaction(async (tx) => {
+    await tx.leaveLedger.deleteMany({ where: { userId: id } });
+    await tx.passwordReset.deleteMany({ where: { userId: id } });
+    await tx.user.updateMany({ where: { managerId: id }, data: { managerId: null } });
+    await tx.user.delete({ where: { id } });
+    await writeAudit(tx, {
+      actorId: actor.id,
+      action: "DELETE",
+      entityType: "USER",
+      entityId: id,
+      before: { employeeId: user.employeeId, name: user.name, email: user.email, role: user.role, departmentId: user.departmentId },
+    });
+  });
+  revalidatePath("/admin/users");
+  redirect("/admin/users");
+}
+
 // ---------- Departments ----------
 
 export async function createDepartment(form: FormData) {
