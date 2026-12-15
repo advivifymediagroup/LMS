@@ -82,3 +82,12 @@ The full plan is the "Advivify AI Agents: Complete Build Plan" doc; this note co
 1. Create an API key in the Claude Console under the company account, with a monthly spend limit and alerts at 70% and 90%.
 2. Add `ANTHROPIC_API_KEY=...` to the server's `.env` (staging: `/srv/portal-staging/.env`) and restart the app.
 3. In Admin → System settings → AI agents, switch the agent on and set its monthly limit.
+
+## Meeting notes Chrome extension (staging)
+
+- `lms/extension/` reads the live captions in Google Meet and Teams on the web (Chrome only) and posts them to `/meetings/import` with the person's key. The key is made on the Meeting notes page; only its SHA-256 is stored (`User.notesKeyHash`), and a new key replaces the old one.
+- Captions are sent when the meeting tab closes, leaves the meeting site, or on "Send to portal now". Failed sends are kept in the extension and can be retried from its settings.
+- No audio is recorded. Participants are told at the start (the panel's "Copy notice" button gives the line to paste in the meeting chat).
+- Meet and Teams change their page layout; the caption selectors are at the top of `content.js`.
+- After changing anything in `lms/extension/`, rebuild `lms/public/meeting-notes-extension.zip` (zip the folder as `advivify-meeting-notes/`).
+- The Teams desktop app can't run Chrome extensions; join from the browser to take notes.

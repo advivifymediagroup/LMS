@@ -1,0 +1,18 @@
+{
+  "manifest_version": 3,
+  "name": "Advivify meeting notes",
+  "version": "1.0.0",
+  "description": "Reads the live captions in Google Meet and Microsoft Teams on the web and sends them to the Advivify portal's Meeting notes.",
+  "permissions": ["storage", "clipboardWrite"],
+  "host_permissions": ["https://*.advivify.com/*", "http://localhost:3000/*"],
+  "background": { "service_worker": "background.js" },
+  "options_page": "options.html",
+  "action": { "default_title": "Advivify meeting notes: settings", "default_popup": "options.html" },
+  "content_scripts": [
+    {
+      "matches": ["https://meet.google.com/*", "https://teams.microsoft.com/*", "https://teams.live.com/*", "https://teams.cloud.microsoft/*"],
+      "js": ["content.js"],
+      "run_at": "document_idle"
+    }
+  ]
+}

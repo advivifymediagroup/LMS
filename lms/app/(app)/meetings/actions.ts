@@ -2,43 +2,20 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
+import crypto from "node:crypto";
 import { z } from "zod";
-import type { Prisma, User } from "@prisma/client";
+import type { User } from "@prisma/client";
 import { requireUser } from "@/lib/auth";
 import { writeAudit } from "@/lib/audit";
 import { db } from "@/lib/db";
 import { fromIso } from "@/lib/leave";
 import { toIso } from "@/lib/leave-days";
-import { summarizeMeeting } from "@/lib/ai";
 import { docxText } from "@/lib/docx-text";
-import { assignablePeople, payloadOf, visibleMeeting, type ActionItemPayload } from "@/lib/meetings";
+import { MAX_TRANSCRIPT, hashNotesKey, payloadOf, saveMeeting, summarize, visibleMeeting } from "@/lib/meetings";
 import { checkTaskScope } from "@/lib/task-scope";
 import type { FormState } from "../admin/actions";
 
-const MAX_CHARS = 300_000; // about 3 hours of talk
 const FILES = /\.(txt|vtt|srt|docx)$/i;
-
-/** Summarises a saved meeting and proposes its action items. Returns a message if the AI couldn't. */
-async function summarize(me: User, meetingId: number): Promise<string | null> {
-  const m = await db.meeting.findUniqueOrThrow({ where: { id: meetingId } });
-  const people = await assignablePeople(me);
-  const r = await summarizeMeeting(me, { title: m.title, date: toIso(m.date), transcript: m.transcript }, people.map((p) => p.name));
-  if ("unavailable" in r) return r.unavailable;
-  const items: ActionItemPayload[] = r.summary.action_items.map((a) => ({
-    title: a.title.slice(0, 200),
-    assigneeId: people.find((p) => p.name.toLowerCase() === a.owner_name.trim().toLowerCase())?.id ?? null,
-    ownerName: a.owner_name,
-    dueDate: /^\d{4}-\d{2}-\d{2}$/.test(a.due_date) ? a.due_date : null,
-    priority: a.priority,
-    quote: a.quote.slice(0, 500),
-  }));
-  await db.$transaction([
-    db.meeting.update({ where: { id: meetingId }, data: { summary: r.summary as Prisma.InputJsonValue, rating: null, ratingNote: null } }),
-    db.aiProposal.deleteMany({ where: { meetingId, status: "PENDING" } }),
-    db.aiProposal.createMany({ data: items.map((payload) => ({ agent: "meetings", runId: r.runId, askerId: me.id, kind: "TASK", meetingId, payload })) }),
-  ]);
-  return null;
-}
 
 const MeetingInput = z.object({
   title: z.string().trim().min(3, "Give the meeting a title.").max(200),
@@ -60,15 +37,10 @@ export async function createMeeting(_: FormState, form: FormData): Promise<FormS
     } else transcript = (await file.text()).trim();
   }
   if (transcript.length < 50) return { error: "Paste the transcript or upload a transcript file." };
-  if (transcript.length > MAX_CHARS) return { error: "That transcript is too long. Split it into parts of about 3 hours or less." };
+  if (transcript.length > MAX_TRANSCRIPT) return { error: "That transcript is too long. Split it into parts of about 3 hours or less." };
 
-  const m = await db.$transaction(async (tx) => {
-    const m = await tx.meeting.create({ data: { title: parsed.data.title, date: fromIso(parsed.data.date), ownerId: me.id, source: "upload", transcript } });
-    await writeAudit(tx, { actorId: me.id, action: "CREATE", entityType: "MEETING", entityId: m.id, after: { title: m.title, date: parsed.data.date, characters: transcript.length } });
-    return m;
-  });
-  const problem = await summarize(me, m.id);
-  redirect(`/meetings/${m.id}${problem ? `?error=${encodeURIComponent(`Saved, but not summarised: ${problem}`)}` : ""}`);
+  const { id, problem } = await saveMeeting(me, { ...parsed.data, transcript, source: "upload" });
+  redirect(`/meetings/${id}${problem ? `?error=${encodeURIComponent(`Saved, but not summarised: ${problem}`)}` : ""}`);
 }
 
 export async function resummarize(id: number) {
@@ -164,4 +136,13 @@ export async function deleteMeeting(id: number) {
   });
   revalidatePath("/meetings");
   redirect("/meetings");
+}
+
+/** Makes a new key for the meeting-notes Chrome extension. Only its hash is stored, so the key is shown once; a new key replaces the old one. */
+export async function createNotesKey(): Promise<FormState> {
+  const me = await requireUser();
+  const key = "mn_" + crypto.randomBytes(24).toString("base64url");
+  await db.user.update({ where: { id: me.id }, data: { notesKeyHash: hashNotesKey(key) } });
+  await writeAudit(db, { actorId: me.id, targetUserId: me.id, action: "UPDATE", entityType: "USER", entityId: me.id, metadata: { notesKey: "created" } });
+  return { ok: `Copy this key into the extension now. It won't be shown again: ${key}` };
 }

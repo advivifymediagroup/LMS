@@ -4,7 +4,7 @@ import { agentBlocked } from "@/lib/ai";
 import { db } from "@/lib/db";
 import { toIso } from "@/lib/leave-days";
 import { ActionForm } from "../action-form";
-import { createMeeting } from "./actions";
+import { createMeeting, createNotesKey } from "./actions";
 
 const RATING = { ACCURATE: "Accurate", MISSED: "Missed things", WRONG: "Wrong" } as const;
 
@@ -19,6 +19,7 @@ export default async function MeetingsPage() {
     }),
     agentBlocked("meetings"),
   ]);
+  const hasKey = !!(await db.user.findUnique({ where: { id: me.id }, select: { notesKeyHash: true } }))?.notesKeyHash;
   const ids = meetings.map((m) => m.id);
   const open = await db.aiProposal.groupBy({ by: ["meetingId"], where: { meetingId: { in: ids }, status: "PENDING" }, _count: true });
 
@@ -68,6 +69,19 @@ export default async function MeetingsPage() {
           <input className="input" id="file" name="file" type="file" accept=".docx,.txt,.vtt,.srt" />
           <p className="mt-1 text-xs text-gray-500">.docx, .txt, .vtt or .srt: in Google Meet open the transcript Doc and use File → Download; in Teams use the meeting&apos;s Transcript tab → Download. Summarising takes up to a minute or two.</p>
         </div>
+      </ActionForm>
+
+      <ActionForm action={createNotesKey} submit={hasKey ? "Replace my key" : "Create my key"} submitClass="btn" className="card space-y-3 self-start lg:col-start-2">
+        <p className="font-medium">Chrome extension for Meet and Teams</p>
+        <p className="text-sm text-gray-600">
+          It reads the live captions while you&apos;re in a Google Meet or Teams meeting in Chrome, then sends them here when you leave. Turn captions on in the meeting, and tell everyone at the start that AI notes are being taken.
+        </p>
+        <ol className="list-decimal space-y-1 pl-5 text-sm text-gray-600">
+          <li><a className="text-brand-600" href="/meeting-notes-extension.zip" download>Download the extension</a> and unzip it.</li>
+          <li>In Chrome open chrome://extensions, switch on Developer mode, click Load unpacked and pick the unzipped folder.</li>
+          <li>Create your key below and paste it, with this portal&apos;s address, into the extension&apos;s settings.</li>
+        </ol>
+        <p className="text-xs text-gray-500">{hasKey ? "You already have a key. Replacing it stops the old one working." : "The key lets the extension add meetings as you. Don't share it."}</p>
       </ActionForm>
     </div>
   );

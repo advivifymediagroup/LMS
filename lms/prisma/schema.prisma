@@ -81,6 +81,8 @@ model User {
   aiProposals        AiProposal[]        @relation("AiProposalAsker")
   aiDecisions        AiProposal[]        @relation("AiProposalDecider")
   meetings           Meeting[]
+  // SHA-256 of the meeting-notes Chrome extension key; the key itself is shown once
+  notesKeyHash       String?             @unique
 }
 
 model AuditLog {

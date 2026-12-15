@@ -1,0 +1,18 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Advivify meeting notes</title>
+<style>
+  body{font:13px system-ui,sans-serif;width:340px;margin:12px}
+  label{display:block;margin-top:8px;font-weight:600} input{width:100%;box-sizing:border-box;padding:4px;font:inherit}
+  button{margin-top:10px;padding:4px 10px;font:inherit} #msg,#unsent{margin-top:8px;color:#444}
+</style>
+<h3>Advivify meeting notes</h3>
+<p>Join Google Meet or Teams in Chrome and turn captions on. The captions are sent to Meeting notes when you close the meeting tab, or when you click <b>Send to portal now</b> in the panel.</p>
+<label for="portal">Portal address</label>
+<input id="portal" placeholder="https://staging.portal.advivify.com">
+<label for="key">Your key</label>
+<input id="key" type="password" placeholder="mn_… from the Meeting notes page">
+<button id="save">Save and check</button>
+<div id="msg"></div>
+<div id="unsent"></div>
+<script src="options.js"></script>
