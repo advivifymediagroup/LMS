@@ -68,6 +68,8 @@ const SECTIONS: [string, string][] = [
   ["/affiliate/delivery", "Delivery validations"],
   ["/affiliate/directory", "Clients & publishers"],
   ["/documents", "Policies"],
+  ["/ai", "Ask Advivify"],
+  ["/meetings", "Meeting notes"],
   ["/profile", "Profile"],
   ["/admin/users", "Users & roles"],
   ["/admin/reports", "Reports"],

@@ -1,0 +1,35 @@
+-- Test records the Ask Advivify eval cases rely on. STAGING ONLY: never run on production.
+-- Safe to run twice. Names start with "Test" so they can't be mistaken for real clients.
+BEGIN;
+INSERT INTO "Advertiser"(name) VALUES ('Test Client Alpha'), ('Test Client Beta') ON CONFLICT (name) DO NOTHING;
+INSERT INTO "Publisher"(name) VALUES ('Test Publisher One'), ('Test Publisher Two') ON CONFLICT (name) DO NOTHING;
+INSERT INTO "Campaign"("advertiserId", name, geo, "offerModel")
+SELECT a.id, c.name, c.geo, c.om::"OfferModel" FROM (VALUES ('Test Client Alpha', 'Alpha IN Installs', 'IN', 'CPI'), ('Test Client Beta', 'Beta US Signups', 'US', 'CPA')) c(adv, name, geo, om)
+JOIN "Advertiser" a ON a.name = c.adv
+ON CONFLICT ("advertiserId", name) DO NOTHING;
+
+INSERT INTO "Validation"(side, number, month, "campaignId", "publisherId", geo, "offerModel", "totalConversions", "approvedConversions", "rejectedConversions",
+  amount, "netAmount", "approvedAmount", currency, status, "paidDate", "createdById", "updatedAt")
+SELECT v.side::"ValidationSide", v.number, '2026-11', c.id, p.id, c.geo, c."offerModel", v.total, v.approved, v.total - v.approved,
+  v.amount, v.amount, v.approved_amount, v.currency, v.status::"ValidationStatus", v.paid::date, u.id, now()
+FROM (VALUES
+  ('SALES',    'SV-2026-0901', 'Alpha IN Installs', NULL,                 1000, 1000, 5000,   NULL, 'USD', 'APPROVED',           NULL,         'AMG004'),
+  ('SALES',    'SV-2026-0902', 'Beta US Signups',   NULL,                  600,  600, 3000,   NULL, 'USD', 'SUBMITTED',          NULL,         'AMG007'),
+  ('SALES',    'SV-2026-0903', 'Beta US Signups',   NULL,                  800,  640, 4000,   3200, 'USD', 'PARTIALLY_APPROVED', NULL,         'AMG007'),
+  ('SALES',    'SV-2026-0904', 'Alpha IN Installs', NULL,                 3000, 3000, 150000, NULL, 'INR', 'APPROVED',           NULL,         'AMG004'),
+  ('DELIVERY', 'DV-2026-0901', 'Alpha IN Installs', 'Test Publisher One',  600,  600, 1800,   NULL, 'USD', 'PAID',               '2026-12-05', 'AMG016'),
+  ('DELIVERY', 'DV-2026-0902', 'Alpha IN Installs', 'Test Publisher Two',  400,  400, 1200,   NULL, 'USD', 'PAYMENT_PENDING',    NULL,         'AMG017'),
+  ('DELIVERY', 'DV-2026-0903', 'Beta US Signups',   'Test Publisher One',  300,  300, 900,    NULL, 'USD', 'SENT_TO_PUBLISHER',  NULL,         'AMG016')
+) v(side, number, campaign, publisher, total, approved, amount, approved_amount, currency, status, paid, owner)
+JOIN "Campaign" c ON c.name = v.campaign
+LEFT JOIN "Publisher" p ON p.name = v.publisher
+JOIN "User" u ON u."employeeId" = v.owner
+ON CONFLICT (number) DO NOTHING;
+
+INSERT INTO "Meeting"(title, date, "ownerId", source, transcript, summary)
+SELECT 'Publisher payout review', '2026-12-10', u.id, 'upload',
+  E'Finance: Test Publisher Two sent their November invoice.\nFinance: The invoice is on hold until the 20th, because their conversion count is still being checked against the client numbers.\nFinance: Test Publisher One was paid on 5 December.',
+  '{"overview": "Review of November publisher payouts. Test Publisher Two''s invoice is on hold until the 20th; Test Publisher One is paid.", "decisions": ["Hold Test Publisher Two''s invoice until the 20th"], "action_items": []}'::jsonb
+FROM "User" u WHERE u."employeeId" = 'AMG010'
+AND NOT EXISTS (SELECT 1 FROM "Meeting" WHERE title = 'Publisher payout review');
+COMMIT;

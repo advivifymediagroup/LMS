@@ -19,9 +19,10 @@ export default async function SettingsPage() {
     getSetting<SmtpSettings | null>("smtp", null),
     getSetting("validationReminderDays", 7),
   ]);
-  const [agentSettings, spend] = await Promise.all([
+  const [agentSettings, spend, ratings] = await Promise.all([
     db.agentSetting.findMany(),
     db.aiRun.groupBy({ by: ["agent"], where: { createdAt: { gte: monthStart() } }, _sum: { costUsd: true }, _count: true }),
+    db.aiRun.groupBy({ by: ["agent", "feedback"], where: { createdAt: { gte: monthStart() }, feedback: { not: null } }, _count: true }),
   ]);
   const hasKey = !!process.env.ANTHROPIC_API_KEY;
 
@@ -126,8 +127,13 @@ export default async function SettingsPage() {
                 <input className="input" id={`cap-${agent}`} name="monthlyCapUsd" type="number" min={0} max={1000} step="0.01" defaultValue={Number(s?.monthlyCapUsd ?? 10)} required />
               </div>
               <p className="text-xs text-gray-500">
-                This month: ${Number(used?._sum.costUsd ?? 0).toFixed(2)} over {used?._count ?? 0} question(s). When the limit is reached it shows &ldquo;unavailable&rdquo; until next month.
+                This month: ${Number(used?._sum.costUsd ?? 0).toFixed(2)} over {used?._count ?? 0} call(s). When the limit is reached it shows &ldquo;unavailable&rdquo; until next month.
               </p>
+              {agent === "ask" && (
+                <p className="text-xs text-gray-500">
+                  Ratings this month: {(["UP", "DOWN", "WRONG_NUMBER"] as const).map((f) => `${ratings.find((r) => r.agent === agent && r.feedback === f)?._count ?? 0} ${{ UP: "helpful", DOWN: "not helpful", WRONG_NUMBER: "wrong number" }[f]}`).join(" · ")}
+                </p>
+              )}
             </ActionForm>
           );
         })}

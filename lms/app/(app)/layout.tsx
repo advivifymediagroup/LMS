@@ -24,7 +24,7 @@ async function AppShell({ children }: { children: React.ReactNode }) {
   const user = await requireUser();
   const today = await todayIso();
   const approver = user.role !== "EMPLOYEE";
-  const [pendingApprovals, openTasks, teams, dept, probation, unread] = await Promise.all([
+  const [pendingApprovals, openTasks, teams, dept, probation, unread, agentsOn] = await Promise.all([
     approver
       ? db.leaveRequest.count({ where: { status: "PENDING", ...(user.role === "ADMIN" ? { userId: { not: user.id } } : { user: { managerId: user.id } }) } })
       : 0,
@@ -33,7 +33,9 @@ async function AppShell({ children }: { children: React.ReactNode }) {
     user.departmentId ? db.department.findUnique({ where: { id: user.departmentId } }) : null,
     probationEnd(user),
     db.notification.count({ where: { userId: user.id, readAt: null } }),
+    db.agentSetting.findMany({ where: { enabled: true }, select: { agent: true } }),
   ]);
+  const agentOn = (a: string) => agentsOn.some((s) => s.agent === a);
   const finance = user.role === "ADMIN" || dept?.name === "Finance";
   const financeTeamId = user.role === "ADMIN" ? (await db.department.findUnique({ where: { name: "Finance" } }))?.id : dept?.id;
   // Affiliate Operations: Sales and Delivery see their own side; Finance, Leadership and admins see both.
@@ -55,6 +57,8 @@ async function AppShell({ children }: { children: React.ReactNode }) {
     { href: "/reports", label: "Monthly reports" },
     ...(approver ? [{ href: "/analytics", label: "Analytics" }] : []),
     { href: "/documents", label: "Policies" },
+    ...(agentOn("ask") ? [{ href: "/ai", label: "Ask Advivify" }] : []),
+    ...(agentOn("meetings") ? [{ href: "/meetings", label: "Meeting notes" }] : []),
   ];
   const admin: NavItem[] = [
     { href: "/admin/users", label: "Users & roles" },

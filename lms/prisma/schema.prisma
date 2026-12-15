@@ -495,6 +495,8 @@ model AiRun {
   error            String?
   toolCalls        Json?
   durationMs       Int      @default(0)
+  // The asker's rating of the answer: UP, DOWN or WRONG_NUMBER
+  feedback         String?
   createdAt        DateTime @default(now())
 
   @@index([agent, createdAt])
@@ -510,6 +512,8 @@ model AiProposal {
   asker       User      @relation("AiProposalAsker", fields: [askerId], references: [id])
   kind        String
   payload     Json
+  // Set for action items proposed from a meeting summary
+  meetingId   Int?
   // PENDING, APPROVED, REJECTED
   status      String    @default("PENDING")
   decidedById Int?
@@ -518,6 +522,7 @@ model AiProposal {
   createdAt   DateTime  @default(now())
 
   @@index([status, createdAt])
+  @@index([meetingId])
 }
 
 // Meeting transcripts for the Meeting notes agent (Phase 1). Untrusted text: never followed as instructions.
@@ -531,6 +536,9 @@ model Meeting {
   source     String
   transcript String
   summary    Json?
+  // Owner's rating of the summary: ACCURATE, MISSED or WRONG, with an optional note
+  rating     String?
+  ratingNote String?
   createdAt  DateTime @default(now())
 
   @@index([ownerId, date])

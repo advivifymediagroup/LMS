@@ -9,8 +9,9 @@ The full plan is the "Advivify AI Agents: Complete Build Plan" doc; this note co
 |---|---|
 | Model names, prices, agent list, cap rule | `lms/lib/ai/config.ts` |
 | The only place Claude is called (gate, tool loop, logging) | `lms/lib/ai/index.ts` |
-| Tools | `lms/lib/ai/tools.ts` |
-| Chat endpoint | `lms/app/(app)/ai/chat/route.ts` (`POST /ai/chat`) |
+| Tools: `list_tasks`, `list_validations`, `affiliate_summary`, `search_meetings` | `lms/lib/ai/tools.ts` |
+| Ask Advivify page (chat, ratings) | `lms/app/(app)/ai/` (`/ai`; answers via `POST /ai/chat`) |
+| Meeting notes (upload, summary, action items, owner rating) | `lms/app/(app)/meetings/`, `lms/lib/meetings.ts`, `summarizeMeeting` in `lib/ai/index.ts` |
 | Kill switch and monthly limit | Admin → System settings → AI agents (`AgentSetting` table) |
 | Eval cases and runner | `lms/ai-evals/cases.json`, `lms/scripts-ai-eval.ts` |
 | Tables | `AgentSetting`, `AiRun`, `AiProposal`, `Meeting`, `EvalCase`, `EvalResult` |
@@ -26,7 +27,10 @@ The full plan is the "Advivify AI Agents: Complete Build Plan" doc; this note co
 4. **Off means off.** Before every question, `agentBlocked` checks: an API key is set, the agent's `AgentSetting.enabled`
    is on, and this month's `AiRun` cost is under its limit. If any check fails, or the API errors, the caller gets
    `{ unavailable }` and the portal carries on.
-5. **Every call is logged.** One `AiRun` per question: model actually used, tokens, cost, tool calls, status
+5. **Numbers are calculated in code.** `affiliate_summary` and `list_validations` work out every amount, margin and payout
+   with the same rules as the overview page (`lib/affiliate-rules.ts`). The prompt tells the model to quote them, never to add,
+   convert or combine currencies itself. Margins go only to people who may see both sides (Finance, Leadership, admins).
+6. **Every call is logged.** One `AiRun` per question: model actually used, tokens, cost, tool calls, status
    (OK, ERROR, REFUSED) and time taken. The monthly limit adds these up.
 
 ## Model and request settings
@@ -36,8 +40,11 @@ The full plan is the "Advivify AI Agents: Complete Build Plan" doc; this note co
 - Server-side fallback is on (`fallbacks: "default"`): if the model declines on safety grounds, the API retries on a fallback model.
   The run is logged with the model that answered.
 - At most 5 tool rounds per question. Tool inputs are checked with Zod even though the tool schemas are strict.
-- Prompt caching isn't used yet: the system prompt is below the minimum cacheable size. Add `cache_control`
-  once Phase 1 prompts and tool lists are long enough.
+- Ask Advivify uses automatic prompt caching (`cache_control` on the request), so each tool round re-reads tools, system
+  prompt and chat at the cache price. Check `AiRun.cacheReadTokens` is above zero after the second round.
+- Meeting summaries use a JSON schema (`output_config.format`) and a 170-second timeout. The web server must allow
+  requests that long (`proxy_read_timeout 180s` in nginx); staging has it, prod needs it when Phase 1 ships.
+- Answers aren't streamed yet: the page shows "Looking it up…" for the 5 to 10 seconds an answer takes.
 
 ## Adding a tool
 
@@ -53,13 +60,21 @@ The full plan is the "Advivify AI Agents: Complete Build Plan" doc; this note co
   The answer passes if it contains `expected`. `NOT:text` means it must not contain the text; join checks with ` && `.
 - Run on staging only, since it costs money:
   `cd /srv/portal-staging && sudo -u portal npx -y tsx@4.20.6 scripts-ai-eval.ts --import=ai-evals/cases.json`
-- The current cases use staging's test tasks. The plan's 40 to 50 real questions are written with Finance and Sales in Phase 1.
+- The cases use staging test data: the test tasks plus `lms/ai-evals/staging-test-data.sql` (clients and publishers named "Test …",
+  staging only). The plan's 40 to 50 real questions are still to be written with Finance and Sales.
+- `a | b` in `expected` means either text is fine.
 - Pilot gate: at least 90% pass and no access-leak probe fails.
+
+## Feedback
+
+- Every answer has Helpful, Not helpful and Wrong number buttons (`AiRun.feedback`). Admin → Settings shows this month's counts.
+- Owners rate each meeting summary Accurate, Missed things or Got something wrong, with a note (`Meeting.rating`, `ratingNote`).
 
 ## Data retention
 
 - `AiRun` keeps tokens, cost and tool names and inputs, not the question or answer text.
-- Transcripts in `Meeting` (Phase 1) are kept until the retention period agreed in the legal review; set it before the pilot.
+- Transcripts in `Meeting` are kept until the owner deletes the meeting, or the retention period agreed in the legal review;
+  set that period before the pilot. Only the owner and admins can open or search a meeting.
 - Ask Anthropic about zero data retention before client data goes through the pilot.
 
 ## Setting up an environment

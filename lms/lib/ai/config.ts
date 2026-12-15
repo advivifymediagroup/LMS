@@ -5,7 +5,7 @@
 export const MODELS = { main: "claude-opus-5-5" } as const;
 
 /** Agents that exist. An agent also needs an enabled AgentSetting row before it answers. */
-export const AGENTS = { ask: "Ask Advivify" } as const;
+export const AGENTS = { ask: "Ask Advivify", meetings: "Meeting notes" } as const;
 export type AgentName = keyof typeof AGENTS;
 
 /** US dollars per million tokens. Unknown models (e.g. a server-side fallback) are costed at the main model's price. */

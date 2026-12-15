@@ -9,6 +9,7 @@ import { writeAudit } from "@/lib/audit";
 import { db } from "@/lib/db";
 import { fromIso } from "@/lib/leave";
 import { canEditTask, canMoveTask } from "@/lib/task-rules";
+import { checkTaskScope as checkScope } from "@/lib/task-scope";
 import { cleanTaskFields } from "@/lib/team-config";
 import type { FormState } from "../admin/actions";
 
@@ -24,19 +25,6 @@ const TaskInput = z.object({
   departmentId: z.coerce.number().int().positive("Pick a team."),
   assigneeId: z.union([z.coerce.number().int().positive(), z.literal("")]).optional().transform((v) => (v ? v : null)),
 });
-
-/** Checks the team and assignee are allowed for this user. Returns an error message or null. */
-async function checkScope(me: Awaited<ReturnType<typeof requireUser>>, departmentId: number, assigneeId: number | null) {
-  if (me.role !== "ADMIN" && departmentId !== me.departmentId) return "You can only add tasks to your own team.";
-  if (!(await db.department.findUnique({ where: { id: departmentId } }))) return "That team doesn't exist.";
-  if (assigneeId) {
-    const a = await db.user.findUnique({ where: { id: assigneeId } });
-    if (!a?.isActive) return "Pick an active person to assign.";
-    if (a.departmentId !== departmentId) return "The assignee must be in the task's team.";
-    if (me.role === "EMPLOYEE" && a.id !== me.id) return "Only team leads and admins can assign tasks to someone else.";
-  }
-  return null;
-}
 
 const teamFields = async (departmentId: number, form: FormData) =>
   cleanTaskFields((await db.department.findUnique({ where: { id: departmentId } }))?.name, Object.fromEntries(form));
