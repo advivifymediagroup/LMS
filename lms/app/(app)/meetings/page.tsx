@@ -65,8 +65,8 @@ export default async function MeetingsPage() {
         </div>
         <div>
           <label className="label" htmlFor="file">Or upload a transcript file</label>
-          <input className="input" id="file" name="file" type="file" accept=".txt,.vtt,.srt" />
-          <p className="mt-1 text-xs text-gray-500">.txt, .vtt or .srt. Summarising takes up to a minute or two.</p>
+          <input className="input" id="file" name="file" type="file" accept=".docx,.txt,.vtt,.srt" />
+          <p className="mt-1 text-xs text-gray-500">.docx, .txt, .vtt or .srt: in Google Meet open the transcript Doc and use File → Download; in Teams use the meeting&apos;s Transcript tab → Download. Summarising takes up to a minute or two.</p>
         </div>
       </ActionForm>
     </div>

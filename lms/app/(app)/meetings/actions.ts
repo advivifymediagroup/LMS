@@ -10,12 +10,13 @@ import { db } from "@/lib/db";
 import { fromIso } from "@/lib/leave";
 import { toIso } from "@/lib/leave-days";
 import { summarizeMeeting } from "@/lib/ai";
+import { docxText } from "@/lib/docx-text";
 import { assignablePeople, payloadOf, visibleMeeting, type ActionItemPayload } from "@/lib/meetings";
 import { checkTaskScope } from "@/lib/task-scope";
 import type { FormState } from "../admin/actions";
 
 const MAX_CHARS = 300_000; // about 3 hours of talk
-const TEXT_FILES = /\.(txt|vtt|srt)$/i;
+const FILES = /\.(txt|vtt|srt|docx)$/i;
 
 /** Summarises a saved meeting and proposes its action items. Returns a message if the AI couldn't. */
 async function summarize(me: User, meetingId: number): Promise<string | null> {
@@ -51,8 +52,12 @@ export async function createMeeting(_: FormState, form: FormData): Promise<FormS
   const file = form.get("file");
   let transcript = String(form.get("transcript") ?? "").trim();
   if (file instanceof File && file.size > 0) {
-    if (!TEXT_FILES.test(file.name)) return { error: "Upload a .txt, .vtt or .srt transcript, or paste the text." };
-    transcript = (await file.text()).trim();
+    if (!FILES.test(file.name)) return { error: "Upload a .docx, .txt, .vtt or .srt transcript, or paste the text." };
+    if (/\.docx$/i.test(file.name)) {
+      const text = docxText(Buffer.from(await file.arrayBuffer()));
+      if (text == null) return { error: "That Word file couldn't be read. Download the transcript again, or save it as .txt." };
+      transcript = text.trim();
+    } else transcript = (await file.text()).trim();
   }
   if (transcript.length < 50) return { error: "Paste the transcript or upload a transcript file." };
   if (transcript.length > MAX_CHARS) return { error: "That transcript is too long. Split it into parts of about 3 hours or less." };
