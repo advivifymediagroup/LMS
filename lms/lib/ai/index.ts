@@ -11,6 +11,8 @@ import { TOOLS, runTool } from "./tools";
 
 export type Turn = { role: "user" | "assistant"; content: string };
 export type AgentReply = { answer: string; runId: number } | { unavailable: string };
+/** Live progress for the chat page: text as it's written; `reset` when that text was only a lead-in to looking something up. */
+export type AgentEvent = { delta: string } | { reset: true };
 
 const MAX_TOOL_ROUNDS = 5;
 
@@ -69,7 +71,7 @@ const addUsage = (u: Usage, res: Anthropic.Beta.BetaMessage) => {
 const errorText = (e: unknown) => (e instanceof Anthropic.APIError ? `${e.status ?? "network"}: ${e.message}` : String(e)).slice(0, 500);
 
 /** Answers one question. `history` is earlier turns of the same chat, oldest first. */
-export async function askAgent(agent: AgentName, me: User, question: string, history: Turn[] = []): Promise<AgentReply> {
+export async function askAgent(agent: AgentName, me: User, question: string, history: Turn[] = [], onEvent?: (e: AgentEvent) => void): Promise<AgentReply> {
   const blocked = await agentBlocked(agent);
   if (blocked) return { unavailable: blocked };
 
@@ -88,7 +90,7 @@ export async function askAgent(agent: AgentName, me: User, question: string, his
 
   try {
     for (let round = 0; ; round++) {
-      const res = await anthropic().beta.messages.create({
+      const stream = anthropic().beta.messages.stream({
         model: MODELS.main,
         max_tokens: 16000,
         output_config: { effort: "medium" },
@@ -101,6 +103,9 @@ export async function askAgent(agent: AgentName, me: User, question: string, his
         tools: Object.values(TOOLS).map((t) => t.def),
         messages,
       });
+      let streamed = false;
+      if (onEvent) stream.on("text", (delta) => { streamed = true; onEvent({ delta }); });
+      const res = await stream.finalMessage();
       model = res.model;
       addUsage(usage, res);
 
@@ -116,6 +121,7 @@ export async function askAgent(agent: AgentName, me: User, question: string, his
         if (!answer) answer = "I couldn't put an answer together. Try asking another way.";
         break;
       }
+      if (streamed) onEvent?.({ reset: true });
       messages.push({ role: "assistant", content: res.content });
       const results: Anthropic.Beta.BetaToolResultBlockParam[] = [];
       for (const c of calls) {

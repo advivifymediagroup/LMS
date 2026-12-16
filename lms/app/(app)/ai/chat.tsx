@@ -73,19 +73,40 @@ export function Chat() {
   async function ask(question: string) {
     const q = question.trim();
     if (!q || pending) return;
-    const history = turns.filter((t) => !t.failed).slice(-10).map(({ role, content }) => ({ role, content }));
-    setTurns((t) => [...t, { role: "user", content: q }]);
+    const history = turns.filter((t) => !t.failed && t.content).slice(-10).map(({ role, content }) => ({ role, content }));
+    setTurns((t) => [...t, { role: "user", content: q }, { role: "assistant", content: "" }]);
     setInput("");
     setPending(true);
-    let reply: Turn;
+    // The answer arrives as lines of JSON: { delta } / { reset } while it's written, then the final reply.
+    const show = (reply: Turn) => setTurns((t) => [...t.slice(0, -1), reply]);
+    let text = "";
+    let final: Turn = { role: "assistant", content: "The answer was cut off. Try again.", failed: true };
     try {
       const res = await fetch("/ai/chat", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ message: q, history }) });
-      const data = await res.json();
-      reply = data.answer ? { role: "assistant", content: data.answer, runId: data.runId } : { role: "assistant", content: data.unavailable ?? data.error ?? "Something went wrong.", failed: true };
+      if (!res.ok || !res.body) {
+        const data = await res.json().catch(() => ({}));
+        final = { role: "assistant", content: data.error ?? "Something went wrong.", failed: true };
+      } else {
+        const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
+        let buf = "";
+        for (;;) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          buf += value;
+          const lines = buf.split("\n");
+          buf = lines.pop()!;
+          for (const line of lines.filter(Boolean)) {
+            const e = JSON.parse(line);
+            if ("delta" in e) show({ role: "assistant", content: (text += e.delta) });
+            else if ("reset" in e) show({ role: "assistant", content: (text = "") });
+            else final = e.answer ? { role: "assistant", content: e.answer, runId: e.runId } : { role: "assistant", content: e.unavailable ?? "Something went wrong.", failed: true };
+          }
+        }
+      }
     } catch {
-      reply = { role: "assistant", content: "Couldn't reach the portal. Check your connection and try again.", failed: true };
+      final = { role: "assistant", content: "Couldn't reach the portal. Check your connection and try again.", failed: true };
     }
-    setTurns((t) => [...t, reply]);
+    show(final);
     setPending(false);
     setTimeout(() => end.current?.scrollIntoView({ behavior: "smooth" }), 50);
   }
@@ -97,7 +118,7 @@ export function Chat() {
           {EXAMPLES.map((e) => <button key={e} type="button" onClick={() => ask(e)} className="btn btn-sm hover:cursor-pointer">{e}</button>)}
         </div>
       )}
-      {turns.map((t, i) =>
+      {turns.filter((t) => t.role === "user" || t.content).map((t, i) =>
         t.role === "user" ? (
           <div key={i} className="ml-auto w-fit max-w-[85%] rounded-lg bg-char px-3 py-2 text-sm text-paper">{t.content}</div>
         ) : (
@@ -107,7 +128,7 @@ export function Chat() {
           </div>
         ),
       )}
-      {pending && <div className="card text-sm text-gray-500" role="status">Looking it up…</div>}
+      {pending && !turns[turns.length - 1]?.content && <div className="card text-sm text-gray-500" role="status">Looking it up…</div>}
       <div ref={end} />
       <form onSubmit={(e) => { e.preventDefault(); void ask(input); }} className="flex gap-2">
         <label htmlFor="ask" className="sr-only">Your question</label>

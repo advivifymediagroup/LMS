@@ -1,6 +1,7 @@
 // Scheduled jobs. Each is safe to re-run any number of times: credit rows are unique on
 // user + type + kind + period, so a second run inserts nothing.
-import type { LeaveLedger } from "@prisma/client";
+import { Prisma, type LeaveLedger } from "@prisma/client";
+import { writeAudit } from "./audit";
 import { db } from "./db";
 import { getSetting, probationEnd, todayIso } from "./leave";
 import { firstCreditMonth, monthRange, proRatedQuota, toIso } from "./leave-days";
@@ -105,6 +106,23 @@ export async function runDailyReminder(today: string, force = false) {
   return sent;
 }
 
+/** Deletes meetings older than the retention period, and clears what older AI questions looked up. Costs and created tasks stay. */
+export async function runAiRetention(today: string) {
+  const months = await getSetting("aiRetentionMonths", 12);
+  const cutoff = new Date(today + "T00:00:00Z");
+  cutoff.setUTCMonth(cutoff.getUTCMonth() - months);
+  const old = await db.meeting.findMany({ where: { date: { lt: cutoff } }, select: { id: true } });
+  const ids = old.map((m) => m.id);
+  if (ids.length)
+    await db.$transaction(async (tx) => {
+      await tx.aiProposal.deleteMany({ where: { meetingId: { in: ids }, status: "PENDING" } });
+      await tx.meeting.deleteMany({ where: { id: { in: ids } } });
+      await writeAudit(tx, { action: "DELETE", entityType: "MEETING", metadata: { retentionMonths: months, meetingIds: ids } });
+    });
+  await db.aiRun.updateMany({ where: { createdAt: { lt: cutoff }, NOT: { toolCalls: { equals: Prisma.DbNull } } }, data: { toolCalls: Prisma.DbNull } });
+  return ids.length;
+}
+
 /** Year-end first, so new-year credits never count toward last year's expiry. */
 export async function runAllJobs() {
   const today = await todayIso();
@@ -116,6 +134,7 @@ export async function runAllJobs() {
     ["remindersSent", runDailyReminder],
     ["milestoneTasks", runMilestones],
     ["affiliateReminders", runAffiliateReminders],
+    ["meetingsPastRetention", runAiRetention],
   ] as const) {
     try {
       result[name] = await job(today);

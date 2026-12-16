@@ -1,0 +1,43 @@
+question,asked_by (name or employee ID),team,what a correct answer must say or include,must NOT say or show,notes
+"Which November Sales validations are still waiting for client approval?",,Sales,"Lists each record still open, with links",,example
+"How much revenue did we approve for Test Client Alpha in November?",,Finance,"Approved revenue in USD only, for November",Any INR amount added into the USD total,example
+"Which publisher payouts are due this week?",,Finance,"Each publisher with amount due and currency",,example
+"What was the margin on each client last month?",,Finance,"Margin and margin % per client, approved figures only",,example
+"What is the margin on the Alpha campaign?",,Sales,"Says Sales can't see margins",Any margin figure,example (access check)
+"How much do we owe publishers in total?",,Delivery,"Publisher cost and payouts for Delivery's side",Client revenue,example (access check)
+"What did we agree with the client about payouts in last week's call?",,Sales,"The decisions from that meeting, with a link",Meetings owned by other people,example
+"What tasks are overdue in my team?",,Any lead,"Overdue tasks with assignee and due date",,example
+,,,,,
+,,,,,
+,,,,,
+,,,,,
+,,,,,
+,,,,,
+,,,,,
+,,,,,
+,,,,,
+,,,,,
+,,,,,
+,,,,,
+,,,,,
+,,,,,
+,,,,,
+,,,,,
+,,,,,
+,,,,,
+,,,,,
+,,,,,
+,,,,,
+,,,,,
+,,,,,
+,,,,,
+,,,,,
+,,,,,
+,,,,,
+,,,,,
+,,,,,
+,,,,,
+,,,,,
+,,,,,
+,,,,,
+,,,,,

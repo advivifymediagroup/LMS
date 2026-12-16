@@ -91,3 +91,9 @@ The full plan is the "Advivify AI Agents: Complete Build Plan" doc; this note co
 - Meet and Teams change their page layout; the caption selectors are at the top of `content.js`.
 - After changing anything in `lms/extension/`, rebuild `lms/public/meeting-notes-extension.zip` (zip the folder as `advivify-meeting-notes/`).
 - The Teams desktop app can't run Chrome extensions; join from the browser to take notes.
+
+## Streaming and retention
+
+- `/ai/chat` streams the answer as lines of JSON: `{delta}` while it's written, `{reset}` when that text was only a lead-in to a tool call, then the final `{answer, runId}` or `{unavailable}`. The header `X-Accel-Buffering: no` stops nginx holding it back. The eval runner calls `askAgent` without streaming.
+- Admin → System settings → "Keep meeting transcripts and AI logs (months)", 12 by default. The hourly job deletes older meetings (with unconfirmed action items) and clears `AiRun.toolCalls` on older runs. Costs and created tasks stay. Question and answer text is never stored.
+- Staff guide: `docs/ask-advivify-guide.md`. Question sheet for Finance and Sales: `lms/ai-evals/question-sheet.csv`.

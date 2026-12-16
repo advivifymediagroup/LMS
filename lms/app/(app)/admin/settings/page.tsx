@@ -19,6 +19,7 @@ export default async function SettingsPage() {
     getSetting<SmtpSettings | null>("smtp", null),
     getSetting("validationReminderDays", 7),
   ]);
+  const aiRetentionMonths = await getSetting("aiRetentionMonths", 12);
   const [agentSettings, spend, ratings] = await Promise.all([
     db.agentSetting.findMany(),
     db.aiRun.groupBy({ by: ["agent"], where: { createdAt: { gte: monthStart() } }, _sum: { costUsd: true }, _count: true }),
@@ -63,6 +64,11 @@ export default async function SettingsPage() {
           <label className="label" htmlFor="validationReminderDays">Affiliate reminders after (days)</label>
           <input className="input" id="validationReminderDays" name="validationReminderDays" type="number" min={1} max={90} defaultValue={reminderDays} required />
           <p className="mt-1 text-xs text-gray-500">A validation left unresolved this long, or a publisher that hasn&apos;t acknowledged, sends a reminder in the portal.</p>
+        </div>
+        <div className="max-w-xs">
+          <label className="label" htmlFor="aiRetentionMonths">Keep meeting transcripts and AI logs (months)</label>
+          <input className="input" id="aiRetentionMonths" name="aiRetentionMonths" type="number" min={1} max={60} defaultValue={aiRetentionMonths} required />
+          <p className="mt-1 text-xs text-gray-500">Older meetings are deleted with their transcripts and unconfirmed action items, and what was looked up for AI questions is cleared. Tasks already created and AI cost figures stay.</p>
         </div>
         <div>
           <label className="label" htmlFor="notifyAlways">Always email on every application (HR, Finance)</label>

@@ -1,0 +1,46 @@
+# Ask Advivify and Meeting notes: staff guide
+
+## Ask Advivify
+
+Open **Ask Advivify** in the portal menu and type a question in plain words.
+
+**Good questions**
+- "What tasks do I have open?" / "What is my team working on this week?"
+- "Which November Sales validations are still waiting for approval?"
+- "Which publisher payouts are due?"
+- "What was the margin by client last month?" (admin, Finance and Leadership only)
+- "What did we agree with Alpha in last week's call?" (searches your own meeting notes)
+
+**What it can't do yet**
+- Leave, calendar, monthly reports, policies and invoices.
+- Change anything. It only reads. To update a record, open it from the link in the answer.
+
+**Things to know**
+- It only sees what you can see in the portal. Sales sees Sales records, Delivery sees Delivery records, and only admin, Finance and Leadership see margins.
+- Every figure comes straight from the portal's records. It never adds different currencies together, so USD and INR totals are shown separately.
+- It says which month and which figures (approved or still open) it used. Check that before you share a number.
+- It remembers the conversation only while the page is open. "Start a new chat" clears it.
+- Rate each answer: **Helpful**, **Not helpful** or **Wrong number**. "Wrong number" is the most useful: it tells us exactly what to fix.
+- Don't paste passwords, bank details or personal information into questions.
+
+## Meeting notes
+
+Open **Meeting notes** to add a meeting and get a summary, the decisions made and action items.
+
+**Three ways to add a meeting**
+1. **Chrome extension (Meet and Teams in the browser):**
+   - Install the extension from the box on the Meeting notes page.
+   - In the meeting, turn captions on and paste the notice from **Copy notice** into the meeting chat.
+   - The notes are sent when you close the meeting tab, or straight away with **Send to portal now**.
+   - The Teams desktop app doesn't work. Join with "Join on the web instead".
+2. **Upload a transcript:** a .docx, .txt, .vtt or .srt file downloaded from Meet or Teams.
+3. **Paste text:** a transcript, or your own notes.
+
+**After the summary**
+- Action items become tasks only when you click **Create task**. Check the title, owner, due date and priority first.
+- Dismiss items that aren't real.
+- Rate the summary: Accurate, Missed things or Wrong.
+- Only you and admins can see your meetings.
+- Meetings are deleted automatically after the period set by admins (12 months by default). Tasks already created stay.
+
+**Always tell people the meeting is being noted**, especially clients.

@@ -137,7 +137,10 @@ export async function saveSettings(_: FormState, form: FormData): Promise<FormSt
   const validationReminderDays = Number(form.get("validationReminderDays") ?? 7);
   if (!Number.isInteger(validationReminderDays) || validationReminderDays < 1 || validationReminderDays > 90) return { error: "Affiliate reminders must be after 1–90 days." };
 
-  const values: Record<string, Prisma.InputJsonValue> = { workingDays, timezone, probationMonths, creditsFrom, notifyAlways, smtp, validationReminderDays };
+  const aiRetentionMonths = Number(form.get("aiRetentionMonths") ?? 12);
+  if (!Number.isInteger(aiRetentionMonths) || aiRetentionMonths < 1 || aiRetentionMonths > 60) return { error: "Keep AI data for 1–60 months." };
+
+  const values: Record<string, Prisma.InputJsonValue> = { workingDays, timezone, probationMonths, creditsFrom, notifyAlways, smtp, validationReminderDays, aiRetentionMonths };
   await db.$transaction(async (tx) => {
     const before = await tx.setting.findMany({ where: { key: { in: Object.keys(values) } } });
     await Promise.all(Object.entries(values).map(([key, value]) => tx.setting.upsert({ where: { key }, update: { value }, create: { key, value } })));
