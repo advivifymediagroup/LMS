@@ -11,8 +11,17 @@ import { TOOLS, runTool } from "./tools";
 
 export type Turn = { role: "user" | "assistant"; content: string };
 export type AgentReply = { answer: string; runId: number } | { unavailable: string };
-/** Live progress for the chat page: text as it's written; `reset` when that text was only a lead-in to looking something up. */
-export type AgentEvent = { delta: string } | { reset: true };
+/**
+ * Live progress for the chat page: text as it's written; `reset` when that text was only a lead-in to looking something up;
+ * `status` while a lookup runs. After a lookup the API sends the answer in one piece, so `status` is what shows progress then.
+ */
+export type AgentEvent = { delta: string } | { reset: true } | { status: string };
+const LOOKING_UP: Record<string, string> = {
+  list_tasks: "Checking tasks…",
+  list_validations: "Checking validations…",
+  affiliate_summary: "Adding up the figures…",
+  search_meetings: "Searching your meeting notes…",
+};
 
 const MAX_TOOL_ROUNDS = 5;
 
@@ -125,11 +134,13 @@ export async function askAgent(agent: AgentName, me: User, question: string, his
       messages.push({ role: "assistant", content: res.content });
       const results: Anthropic.Beta.BetaToolResultBlockParam[] = [];
       for (const c of calls) {
+        onEvent?.({ status: LOOKING_UP[c.name] ?? "Looking it up…" });
         const r = await runTool(me, c.name, c.input);
         toolCalls.push({ name: c.name, input: c.input, isError: r.isError });
         results.push({ type: "tool_result", tool_use_id: c.id, content: r.content, is_error: r.isError });
       }
       messages.push({ role: "user", content: results });
+      onEvent?.({ status: "Writing the answer…" });
     }
   } catch (e) {
     status = "ERROR";

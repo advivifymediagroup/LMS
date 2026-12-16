@@ -68,6 +68,7 @@ export function Chat() {
   const [turns, setTurns] = useState<Turn[]>([]);
   const [input, setInput] = useState("");
   const [pending, setPending] = useState(false);
+  const [status, setStatus] = useState("Looking it up…");
   const end = useRef<HTMLDivElement>(null);
 
   async function ask(question: string) {
@@ -77,6 +78,7 @@ export function Chat() {
     setTurns((t) => [...t, { role: "user", content: q }, { role: "assistant", content: "" }]);
     setInput("");
     setPending(true);
+    setStatus("Looking it up…");
     // The answer arrives as lines of JSON: { delta } / { reset } while it's written, then the final reply.
     const show = (reply: Turn) => setTurns((t) => [...t.slice(0, -1), reply]);
     let text = "";
@@ -99,6 +101,7 @@ export function Chat() {
             const e = JSON.parse(line);
             if ("delta" in e) show({ role: "assistant", content: (text += e.delta) });
             else if ("reset" in e) show({ role: "assistant", content: (text = "") });
+            else if ("status" in e) setStatus(e.status);
             else final = e.answer ? { role: "assistant", content: e.answer, runId: e.runId } : { role: "assistant", content: e.unavailable ?? "Something went wrong.", failed: true };
           }
         }
@@ -128,7 +131,7 @@ export function Chat() {
           </div>
         ),
       )}
-      {pending && !turns[turns.length - 1]?.content && <div className="card text-sm text-gray-500" role="status">Looking it up…</div>}
+      {pending && !turns[turns.length - 1]?.content && <div className="card text-sm text-gray-500" role="status">{status}</div>}
       <div ref={end} />
       <form onSubmit={(e) => { e.preventDefault(); void ask(input); }} className="flex gap-2">
         <label htmlFor="ask" className="sr-only">Your question</label>

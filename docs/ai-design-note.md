@@ -94,6 +94,6 @@ The full plan is the "Advivify AI Agents: Complete Build Plan" doc; this note co
 
 ## Streaming and retention
 
-- `/ai/chat` streams the answer as lines of JSON: `{delta}` while it's written, `{reset}` when that text was only a lead-in to a tool call, then the final `{answer, runId}` or `{unavailable}`. The header `X-Accel-Buffering: no` stops nginx holding it back. The eval runner calls `askAgent` without streaming.
+- `/ai/chat` streams the answer as lines of JSON: `{delta}` while it's written, `{reset}` when that text was only a lead-in to a tool call, `{status}` while a tool runs, then the final `{answer, runId}` or `{unavailable}`. Measured on staging (Dec 2026): answers stream word by word, but once tool results are in the conversation the API sends the answer in one burst at the end, so for most portal questions the progress you see is the status line. The header `X-Accel-Buffering: no` stops nginx holding it back. The eval runner calls `askAgent` without streaming.
 - Admin → System settings → "Keep meeting transcripts and AI logs (months)", 12 by default. The hourly job deletes older meetings (with unconfirmed action items) and clears `AiRun.toolCalls` on older runs. Costs and created tasks stay. Question and answer text is never stored.
 - Staff guide: `docs/ask-advivify-guide.md`. Question sheet for Finance and Sales: `lms/ai-evals/question-sheet.csv`.
