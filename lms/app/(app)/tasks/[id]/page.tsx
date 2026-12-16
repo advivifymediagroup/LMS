@@ -30,7 +30,7 @@ export default async function TaskPage({ params }: PageProps<"/tasks/[id]">) {
   return (
     <div className="max-w-2xl space-y-4">
       <Link href={`/tasks/board?team=${task.departmentId ?? "all"}`} className="link text-sm">← {task.department?.name ?? "Task"} board</Link>
-      <div className="card space-y-3">
+      <div className="card space-y-3 mt-3">
         <div className="flex flex-wrap items-center gap-2">
           <span className="eyebrow">{task.department?.name ?? "No team"} · {task.kind}</span>
           <PriorityPill p={task.priority} />
@@ -64,7 +64,7 @@ export default async function TaskPage({ params }: PageProps<"/tasks/[id]">) {
         <>
           <ActionForm action={updateTask.bind(null, task.id)} submit="Save changes">
             <h2 className="card-title">Edit task</h2>
-            <TaskFields teams={teams} task={task} canAssignOthers={me.role !== "EMPLOYEE"} defaultAssignee={me.role === "EMPLOYEE" ? me.id : undefined} />
+            <TaskFields key={JSON.stringify(task)} teams={teams} task={task} canAssignOthers={me.role !== "EMPLOYEE"} defaultAssignee={me.role === "EMPLOYEE" ? me.id : undefined} />
           </ActionForm>
           <ConfirmDialog
             title="Delete this task?"
