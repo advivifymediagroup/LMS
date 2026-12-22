@@ -62,4 +62,24 @@ FROM (VALUES
 ) v(number, client, amount, currency, issued, due, status, paid)
 JOIN "User" u ON u."employeeId" = 'AMG010'
 ON CONFLICT (number) DO NOTHING;
+
+-- Phase 5: a smaller October for Alpha (so November shows growth), client contacts, and one writing sample.
+INSERT INTO "Validation"(side, number, month, "campaignId", geo, "offerModel", "totalConversions", "approvedConversions", "rejectedConversions", amount, "netAmount", currency, status, "createdById", "updatedAt")
+SELECT 'SALES', 'SV-2026-0907', '2026-10', c.id, 'IN', 'CPI', 800, 800, 0, 4000, 4000, 'USD', 'APPROVED', u.id, now()
+FROM "Campaign" c JOIN "User" u ON u."employeeId" = 'AMG004' WHERE c.name = 'Alpha IN Installs'
+ON CONFLICT (number) DO NOTHING;
+
+INSERT INTO "ClientContact"("advertiserId", name, role, "jobTitle", email, note, "lastContact", "updatedAt")
+SELECT a.id, v.name, v.role::"ContactRole", v.job, v.email, v.note, v.last::date, now()
+FROM (VALUES
+  ('Test Client Alpha', 'Asha Test',  'DECISION_MAKER', 'Head of Growth',    'asha@alpha.example',  'Pushes hard on price.', '2026-12-15'),
+  ('Test Client Alpha', 'Femi Test',  'FINANCE',        'Accounts',          'femi@alpha.example',  NULL,                    '2026-12-08'),
+  ('Test Client Gamma', 'Lena Test',  'DAY_TO_DAY',     'Campaign Manager',  'lena@gamma.example',  NULL,                    '2026-10-01')
+) v(client, name, role, job, email, note, last)
+JOIN "Advertiser" a ON a.name = v.client
+WHERE NOT EXISTS (SELECT 1 FROM "ClientContact" c WHERE c."advertiserId" = a.id AND c.name = v.name);
+
+INSERT INTO "WritingStyle"("userId", sample, "updatedAt")
+SELECT id, E'Hiya Sam,\n\nQuick one from me. The 9,999 USD is all sorted, so nothing needed on your side.\n\nOnwards,\nM', now() FROM "User" WHERE "employeeId" = 'AMG007'
+ON CONFLICT ("userId") DO NOTHING;
 COMMIT;

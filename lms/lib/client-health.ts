@@ -26,7 +26,7 @@ export type Health = { clientId: number; client: string; level: Level; score: nu
 export type InvoiceRow = { client: string; status: "SENT" | "PAID"; dueDate: string; paidDate: string | null };
 
 export const sameName = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "");
-const daysBetween = (a: string, b: string) => Math.round((Date.parse(b) - Date.parse(a)) / 86_400_000);
+export const daysBetween = (a: string, b: string) => Math.round((Date.parse(b) - Date.parse(a)) / 86_400_000);
 const monthEnd = (m: string) => `${shiftMonth(m, 1)}-01`;
 const avg = (n: number[]) => n.reduce((x, y) => x + y, 0) / n.length;
 const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;

@@ -31,6 +31,8 @@ export const canViewSide = (a: AffiliateAccess, side: Side) => a.admin || a.fina
 export const inAffiliate = (a: AffiliateAccess) => a.admin || a.finance || a.leadership || a.side !== null;
 /** Who may add advertisers, campaigns and publishers. */
 export const canManageDirectory = (a: AffiliateAccess) => a.admin || a.finance || a.side !== null;
+/** Who may add, change and delete client contacts. Leadership only reads them. */
+export const canManageContacts = (a: AffiliateAccess) => a.admin || a.finance || a.side === "SALES";
 export const actorFor = (a: AffiliateAccess, side: Side): Actor => ({ admin: a.admin, finance: a.finance, team: a.side === side });
 
 /** For pages: signed in and allowed into this side (or the section when no side), else away. */

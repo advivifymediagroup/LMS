@@ -75,6 +75,7 @@ model User {
   invoicesCreated    Invoice[]
   tasksCreated       Task[]              @relation("TaskCreator")
   validations        Validation[]
+  writingStyle       WritingStyle?
   validationFiles    ValidationFile[]
   notifications      Notification[]
   aiRuns             AiRun[]
@@ -364,11 +365,37 @@ enum ValidationStatus {
 }
 
 model Advertiser {
-  id        Int        @id @default(autoincrement())
-  name      String     @unique
-  active    Boolean    @default(true)
-  createdAt DateTime   @default(now())
+  id        Int             @id @default(autoincrement())
+  name      String          @unique
+  active    Boolean         @default(true)
+  createdAt DateTime        @default(now())
   campaigns Campaign[]
+  contacts  ClientContact[]
+}
+
+enum ContactRole {
+  DECISION_MAKER
+  DAY_TO_DAY
+  FINANCE
+  OTHER
+}
+
+// People we deal with at a client. Seen by whoever sees Sales records.
+model ClientContact {
+  id           Int         @id @default(autoincrement())
+  advertiserId Int
+  advertiser   Advertiser  @relation(fields: [advertiserId], references: [id], onDelete: Cascade)
+  name         String
+  role         ContactRole
+  jobTitle     String?
+  email        String?
+  phone        String?
+  note         String?
+  lastContact  DateTime?   @db.Date
+  createdAt    DateTime    @default(now())
+  updatedAt    DateTime    @updatedAt
+
+  @@index([advertiserId])
 }
 
 model Campaign {
@@ -478,6 +505,14 @@ model AgentSetting {
   enabled       Boolean  @default(false)
   monthlyCapUsd Decimal  @default(10) @db.Decimal(8, 2)
   updatedAt     DateTime @updatedAt
+}
+
+// A message someone wrote themselves, so drafts can match their tone. Only they can see it.
+model WritingStyle {
+  userId    Int      @id
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  sample    String
+  updatedAt DateTime @updatedAt
 }
 
 // Every model call an agent makes, with tokens and cost, so spend caps and the usage report add up.

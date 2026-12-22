@@ -124,3 +124,11 @@ The full plan is the "Advivify AI Agents: Complete Build Plan" doc; this note co
 - "Late" uses the day a record was entered in the portal. More than 45 days after the month ended counts as old data being loaded, not a late client.
 - **Meeting tone is left out** although the plan listed it. Transcripts are visible only to the meeting's owner and admins, so a tone score would reveal them to others, and the privacy review isn't done.
 - Jobs: `runClientHealth` (daily from 9:00, announces a drop in level once) and `runMonthlyReport` (1st to 5th of the month, one notification per person and month).
+
+## Growth ideas, client contacts and writing style (Phase 5)
+
+- `lib/growth.ts` (pure, tested) finds the ideas from Sales records only, so Sales may see everything on the page. `HOW_FOUND` is the text shown there. Change them together. People who see margins also see the client's health level.
+- An idea never names the other client it came from, and drafts to a client must not mention other clients.
+- `ClientContact` holds personal data of people at clients. Whoever sees Sales records can see it. The audit log records who changed which client's contacts but not the details, so deleting a contact really removes them.
+- `WritingStyle` holds one sample per person, seen only by its owner and deleted with their account. It's sent to the model with that person's questions, as a style sample only.
+- **Not built, because each needs something from outside:** live meeting bot (a paid service, and proof that saved transcripts aren't enough), client news (sends client names to a search service), email capture (mailbox access and privacy review), write-back (a chosen tool), memory API or MCP (a use for it, and its own sign-in rules).

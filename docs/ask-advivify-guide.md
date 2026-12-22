@@ -25,6 +25,7 @@ Open **Ask Advivify** in the portal menu and type a question in plain words.
 **Drafting messages**
 - "Draft a reply to this email: …" (paste the email) / "Write a payment reminder to Alpha for November"
 - Fill in anything in [square brackets], check the facts, then press **Copy draft** and send it yourself.
+- To make drafts sound like you, open **My writing style** under the chat and paste a message you wrote. Take out client names, amounts and private details first. Clear the box to remove it.
 - It's told to keep our costs, margins and other partners' details out of messages to clients and publishers. Check for them anyway before you send.
 
 **Campaign questions**
@@ -36,6 +37,7 @@ Open **Ask Advivify** in the portal menu and type a question in plain words.
 **Client questions**
 - "Which clients are at risk, and why?" / "Write a short management summary for November 2026" (admin, Finance and Leadership)
 - "Draft a review email to Test Client Gamma covering the last 3 months" (Sales too)
+- "Which clients could we grow, and why?" / "Who do we deal with at Test Client Gamma?" (Sales too)
 
 **Things to know**
 - It only sees what you can see in the portal. Sales sees Sales records, Delivery sees Delivery records, and only admin, Finance and Leadership see margins.
@@ -63,6 +65,16 @@ Open **Ask Advivify** in the portal menu and type a question in plain words.
 - Hide campaigns that have ended (Clients & publishers), or they'll count as missing reports.
 - **Monthly report:** on the 1st, the bell tells Finance and Leadership it's ready. It covers the validation month before last (on 1 January, that's November), because validations for a month come in during the next one. You can pick any month. Figures are live, so save a PDF if you need a fixed copy.
 - **Review pack** (Sales too, from Clients & publishers) shows a client only their own figures: no costs, margins or publishers. Check it, then use Print / Save PDF.
+
+## Growth ideas and Client contacts
+
+For Sales, Finance, Leadership and admins.
+
+- **Growth ideas** lists clients who could do more with us: a campaign that's growing and well approved, a good campaign that went quiet, or a GEO that works for another client.
+- An idea is something to check, not a forecast. Ask Finance about margin and payments, and Delivery about supply, before you offer anything.
+- **Contacts** (next to each client in Clients & publishers) holds who we deal with and what they do. It shows what's missing, such as a finance contact, or that nobody has been in touch for over 45 days.
+- Press **Spoke today** after a call or meeting to keep the date right. Leadership can read contacts but not change them.
+- Save work details only. Never write anything private about a person. Delete people who have left.
 
 ## Meeting notes
 

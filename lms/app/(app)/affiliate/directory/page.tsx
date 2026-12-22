@@ -68,7 +68,7 @@ export default async function DirectoryPage() {
               <tbody>
                 {advertisers.map((adv) => [
                   <tr key={`a${adv.id}`} className={`bg-[#fcfbf9] ${adv.active ? "" : "opacity-60"}`}>
-                    <td colSpan={4} className="font-bold">{adv.name} <span className="text-xs font-normal text-gray-500">· {adv.campaigns.length} campaign(s)</span>{canViewSide(a, "SALES") && <Link className="link ml-3 text-xs font-normal" href={`/affiliate/clients/${adv.id}`}>Review pack</Link>}</td>
+                    <td colSpan={4} className="font-bold">{adv.name} <span className="text-xs font-normal text-gray-500">· {adv.campaigns.length} campaign(s)</span>{canViewSide(a, "SALES") && <Link className="link ml-3 text-xs font-normal" href={`/affiliate/clients/${adv.id}`}>Review pack</Link>}{canViewSide(a, "SALES") && <Link className="link ml-3 text-xs font-normal" href={`/affiliate/clients/${adv.id}/contacts`}>Contacts</Link>}</td>
                     <td className="text-right"><Toggle kind="advertiser" id={adv.id} active={adv.active} can={can} /></td>
                   </tr>,
                   ...adv.campaigns.map((c) => (

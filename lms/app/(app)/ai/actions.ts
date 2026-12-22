@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { requireUser } from "@/lib/auth";
 import { db } from "@/lib/db";
+import type { FormState } from "../admin/actions";
 import { ChangeError, applyTaskChange } from "@/lib/task-changes";
 
 const VALUES = ["UP", "DOWN", "WRONG_NUMBER"] as const;
@@ -26,6 +27,17 @@ export async function confirmChange(id: number): Promise<{ link: string } | { er
     if (e instanceof ChangeError) return { error: e.message };
     throw e;
   }
+}
+
+/** Saves (or, when empty, removes) the sample of the asker's own writing that drafts copy the tone of. */
+export async function saveStyle(_: FormState, form: FormData): Promise<FormState> {
+  const me = await requireUser();
+  const sample = String(form.get("sample") ?? "").trim();
+  if (sample.length > 3000) return { error: "Keep it under 3,000 characters." };
+  if (sample) await db.writingStyle.upsert({ where: { userId: me.id }, update: { sample }, create: { userId: me.id, sample } });
+  else await db.writingStyle.deleteMany({ where: { userId: me.id } });
+  revalidatePath("/ai");
+  return { ok: sample ? "Saved. New drafts will match it." : "Removed." };
 }
 
 export async function dismissChange(id: number) {

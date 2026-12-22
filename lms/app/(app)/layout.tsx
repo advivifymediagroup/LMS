@@ -42,7 +42,7 @@ async function AppShell({ children }: { children: React.ReactNode }) {
   const seesAll = finance || dept?.name === "Leadership";
   const affiliate: NavItem[] = [
     ...(seesAll ? [{ href: "/affiliate/overview", label: "Overview & margins" }, { href: "/affiliate/report", label: "Monthly report" }, { href: "/affiliate/clients", label: "Client health" }] : []),
-    ...(seesAll || dept?.name === "Sales" ? [{ href: "/affiliate/sales", label: "Sales validations" }] : []),
+    ...(seesAll || dept?.name === "Sales" ? [{ href: "/affiliate/sales", label: "Sales validations" }, { href: "/affiliate/growth", label: "Growth ideas" }] : []),
     ...(seesAll || dept?.name === "Delivery" ? [{ href: "/affiliate/delivery", label: "Delivery validations" }] : []),
   ];
   if (affiliate.length) affiliate.unshift({ href: "/affiliate/watch", label: "Campaign watch" });

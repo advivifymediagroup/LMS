@@ -3,7 +3,9 @@
 import { type CheckRow, findIssues, scorecard } from "./affiliate-checks";
 import { bucket, counted, payment, reconcile, rollup, SIDES, shiftMonth } from "./affiliate-rules";
 import { HISTORY, healthWindow, type Health, type Level, LEVEL_LABEL, scoreClients } from "./client-health";
+import { contactGaps } from "./contact-rules";
 import { db } from "./db";
+import { growthIdeas } from "./growth";
 import { FINANCE_TEAM } from "./finance";
 import { companyHour, getSetting } from "./leave";
 import { toIso } from "./leave-days";
@@ -121,4 +123,24 @@ export async function clientReview(clientId: number, today: string, months: numb
     campaigns: group((r) => r.campaign).sort((x, y) => x.name.localeCompare(y.name) || x.currency.localeCompare(y.currency)),
     open: rows.filter((r) => bucket(r.side, r.status) !== "approved").map((r) => ({ number: r.number, campaign: r.campaign, month: r.month, status: r.status === "DISPUTED" ? "Disputed" : "Awaiting confirmation", amount: cents(counted(r)), currency: r.currency, link: `/affiliate/${SIDES.SALES.slug}/${r.id}` })),
   };
+}
+
+// ---------- Growth ideas and contacts ----------
+
+/** Ideas for active clients. `withHealth` adds the client's health level: only for people who see margins. */
+export async function growth(today: string, withHealth: boolean) {
+  const { to } = healthWindow(today);
+  const [rows, active, health] = await Promise.all([
+    checkRows({ side: "SALES", month: { gte: shiftMonth(to, 1 - HISTORY), lte: to } }),
+    db.advertiser.findMany({ where: { active: true }, select: { id: true } }),
+    withHealth ? clientHealth(today) : null,
+  ]);
+  const ids = new Set(active.map((c) => c.id)), level = new Map(health?.clients.map((c) => [c.clientId, c.level]));
+  return growthIdeas(rows, today).filter((i) => ids.has(i.clientId)).map((i) => ({ ...i, health: level.get(i.clientId) ?? null }));
+}
+
+export async function clientContacts(clientId: number, today: string) {
+  const c = await db.advertiser.findUnique({ where: { id: clientId }, include: { contacts: { orderBy: { name: "asc" } } } });
+  if (!c) return null;
+  return { client: c.name, contacts: c.contacts, gaps: contactGaps(c.contacts.map((x) => ({ role: x.role, lastContact: x.lastContact ? toIso(x.lastContact) : null })), today) };
 }

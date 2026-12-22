@@ -9,7 +9,8 @@ import { bucket, counted, PAYMENT_LABEL, PAYMENT_STATUSES, payment, SIDES, STATU
 import { db } from "../db";
 import { todayIso } from "../leave";
 import { LEVEL_LABEL } from "../client-health";
-import { clientHealth, clientReview, monthlyReport } from "../clients";
+import { clientContacts, clientHealth, clientReview, growth, monthlyReport } from "../clients";
+import { CONTACT_ROLES } from "../contact-rules";
 import { explainCampaign, issueHref, publisherScores, visibleIssues } from "../watch";
 import { toIso } from "../leave-days";
 import { ChangeError, type Proposal, proposeNewTask, proposeTaskUpdate } from "../task-changes";
@@ -402,6 +403,15 @@ const monthlyReportTool: Tool = {
   },
 };
 
+const NO_SALES = { note: "This person can't see Sales (client) records." };
+
+/** The one client a name means, or a note asking which. */
+async function findClient(name: string) {
+  const found = await db.advertiser.findMany({ where: { AND: nameWords(name).map((w) => ({ name: { contains: w, mode: "insensitive" as const } })) }, take: 6 });
+  const one = found.length === 1 ? found[0] : found.find((c) => c.name.toLowerCase() === name.toLowerCase());
+  return one ?? { note: found.length ? "Several clients match. Ask which one." : "No client matches that name.", examples: found.map((c) => c.name) };
+}
+
 const reviewInput = z.object({ client: z.string().trim().min(2).max(150), months: z.number().int().min(1).max(12) });
 
 const clientReviewTool: Tool = {
@@ -420,11 +430,55 @@ const clientReviewTool: Tool = {
   },
   async run(me, input) {
     const q = reviewInput.parse(input);
-    if (!(await visibleSides(me)).sides.includes("SALES")) return { note: "This person can't see Sales (client) records." };
-    const found = await db.advertiser.findMany({ where: { AND: nameWords(q.client).map((w) => ({ name: { contains: w, mode: "insensitive" as const } })) }, take: 6 });
-    const one = found.length === 1 ? found[0] : found.find((c) => c.name.toLowerCase() === q.client.toLowerCase());
-    if (!one) return { note: found.length ? "Several clients match. Ask which one." : "No client matches that name.", examples: found.map((c) => c.name) };
+    if (!(await visibleSides(me)).sides.includes("SALES")) return NO_SALES;
+    const one = await findClient(q.client);
+    if ("note" in one) return one;
     return { ...(await clientReview(one.id, await todayIso(), q.months)), link: `/affiliate/clients/${one.id}?months=${q.months}` };
+  },
+};
+
+const growthTool: Tool = {
+  def: {
+    name: "growth_ideas",
+    description:
+      "Ideas for doing more with current clients, found in our own Sales records: campaigns growing with good approval, good campaigns that went quiet, and GEOs that work for another client. " +
+      "Use it for questions about growth, upselling or what to offer a client next. For people who can see Sales records.",
+    strict: true,
+    input_schema: { type: "object", properties: { search: { type: "string", description: "Client name; empty for all" } }, required: ["search"], additionalProperties: false },
+  },
+  async run(me, input) {
+    const words = nameWords(healthInput.parse(input).search);
+    const v = await visibleSides(me);
+    if (!v.sides.includes("SALES")) return NO_SALES;
+    const ideas = (await growth(await todayIso(), v.seesMargins)).filter((i) => words.every((w) => i.client.toLowerCase().includes(w)));
+    return { ideas: ideas.slice(0, 30).map((i) => ({ client: i.client, idea: i.kind, about: i.about, why: i.why, ...(i.health && { client_health: LEVEL_LABEL[i.health] }) })), link: "/affiliate/growth" };
+  },
+};
+
+const contactsInput = z.object({ client: z.string().trim().min(2).max(150) });
+
+const contactsTool: Tool = {
+  def: {
+    name: "client_contacts",
+    description:
+      "The people we deal with at one client: name, what they do for us, job title, work email and phone, note and when we last spoke, plus what's missing (such as no finance contact). " +
+      "Use it for who to talk to at a client, and to address a draft to a client. For people who can see Sales records.",
+    strict: true,
+    input_schema: { type: "object", properties: { client: { type: "string", description: "Client name" } }, required: ["client"], additionalProperties: false },
+  },
+  async run(me, input) {
+    const { client } = contactsInput.parse(input);
+    if (!(await visibleSides(me)).sides.includes("SALES")) return NO_SALES;
+    const one = await findClient(client);
+    if ("note" in one) return one;
+    const c = (await clientContacts(one.id, await todayIso()))!;
+    const label = Object.fromEntries(CONTACT_ROLES);
+    return {
+      client: c.client,
+      contacts: c.contacts.slice(0, 40).map((x) => ({ name: x.name, does_for_us: label[x.role], job_title: x.jobTitle, email: x.email, phone: x.phone, internal_note: x.note, last_spoken_to: x.lastContact ? toIso(x.lastContact) : null })),
+      missing: c.gaps,
+      link: `/affiliate/clients/${one.id}/contacts`,
+    };
   },
 };
 
@@ -548,6 +602,8 @@ export const TOOLS: Record<string, Tool> = {
   client_health: clientHealthTool,
   monthly_report: monthlyReportTool,
   client_review: clientReviewTool,
+  growth_ideas: growthTool,
+  client_contacts: contactsTool,
   search_meetings: searchMeetings,
   propose_new_task: proposeNewTaskTool,
   propose_task_update: proposeTaskUpdateTool,
