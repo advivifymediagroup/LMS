@@ -95,6 +95,12 @@ export const canEditRecord = (side: Side, status: Status, a: Actor) =>
 /** Statuses that need a written reason. */
 export const NEEDS_NOTE: Status[] = ["DISPUTED", "PARTIALLY_APPROVED"];
 
+/** "2026-11" + n months. */
+export function shiftMonth(m: string, n: number) {
+  const d = new Date(Date.UTC(Number(m.slice(0, 4)), Number(m.slice(5, 7)) - 1 + n, 1));
+  return d.toISOString().slice(0, 7);
+}
+
 // ---------- Money: what counts, reconciliation ----------
 
 /** Where a record stands for the money figures. Only "approved" counts as validated revenue or cost. */

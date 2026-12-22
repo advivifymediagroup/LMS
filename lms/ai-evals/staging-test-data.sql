@@ -32,4 +32,24 @@ SELECT 'Publisher payout review', '2026-12-10', u.id, 'upload',
   '{"overview": "Review of November publisher payouts. Test Publisher Two''s invoice is on hold until the 20th; Test Publisher One is paid.", "decisions": ["Hold Test Publisher Two''s invoice until the 20th"], "action_items": []}'::jsonb
 FROM "User" u WHERE u."employeeId" = 'AMG010'
 AND NOT EXISTS (SELECT 1 FROM "Meeting" WHERE title = 'Publisher payout review');
+
+-- Phase 3: one normal month (October) and one unusual month (November), in EUR so the USD and INR totals above don't change.
+INSERT INTO "Advertiser"(name) VALUES ('Test Client Gamma') ON CONFLICT (name) DO NOTHING;
+INSERT INTO "Publisher"(name) VALUES ('Test Publisher Three') ON CONFLICT (name) DO NOTHING;
+INSERT INTO "Campaign"("advertiserId", name, geo, "offerModel")
+SELECT id, 'Gamma DE Leads', 'DE', 'CPL' FROM "Advertiser" WHERE name = 'Test Client Gamma' ON CONFLICT ("advertiserId", name) DO NOTHING;
+INSERT INTO "Validation"(side, number, month, "campaignId", "publisherId", geo, "offerModel", "totalConversions", "approvedConversions", "rejectedConversions",
+  "payoutRate", amount, "netAmount", currency, status, "paidDate", remarks, "createdById", "updatedAt")
+SELECT v.side::"ValidationSide", v.number, v.month, c.id, p.id, 'DE', 'CPL', v.total, v.approved, v.total - v.approved,
+  v.rate, v.amount, v.amount, 'EUR', v.status::"ValidationStatus", v.paid::date, v.remarks, u.id, now()
+FROM (VALUES
+  ('SALES',    'SV-2026-0905', '2026-10', NULL,                   1000, 950, NULL, 4750, 'APPROVED', NULL,         NULL, 'AMG004'),
+  ('DELIVERY', 'DV-2026-0904', '2026-10', 'Test Publisher Three', 1000, 950, 2,    1900, 'PAID',     '2026-11-20', NULL, 'AMG016'),
+  ('SALES',    'SV-2026-0906', '2026-11', NULL,                   1000, 500, NULL, 2500, 'APPROVED', NULL,         'Client rejected 500 leads because the phone numbers were invalid.', 'AMG004'),
+  ('DELIVERY', 'DV-2026-0905', '2026-11', 'Test Publisher Three', 1000, 900, 3,    2700, 'APPROVED', NULL,         NULL, 'AMG016')
+) v(side, number, month, publisher, total, approved, rate, amount, status, paid, remarks, owner)
+JOIN "Campaign" c ON c.name = 'Gamma DE Leads'
+LEFT JOIN "Publisher" p ON p.name = v.publisher
+JOIN "User" u ON u."employeeId" = v.owner
+ON CONFLICT (number) DO NOTHING;
 COMMIT;

@@ -116,12 +116,6 @@ export async function overviewFilter(q: Query) {
   return { month, year, f, filters, where, period: month || (year ? `Year ${year}` : "All time") };
 }
 
-/** "2026-11" + n months. */
-export function shiftMonth(m: string, n: number) {
-  const d = new Date(Date.UTC(Number(m.slice(0, 4)), Number(m.slice(5, 7)) - 1 + n, 1));
-  return d.toISOString().slice(0, 7);
-}
-
 export const ACTIVITY_ACTIONS: [string, string][] = [
   ["CREATE", "Created"], ["IMPORT", "Bulk upload"], ["UPDATE", "Edited"], ["REVISION", "Revision"], ["STATUS", "Status change"], ["UPLOAD", "File upload"],
 ];

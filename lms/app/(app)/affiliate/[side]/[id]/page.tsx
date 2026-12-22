@@ -5,6 +5,7 @@ import { actorFor, getValidation, requireAffiliate } from "@/lib/affiliate";
 import { allowedMoves, describe, canEditRecord, FILE_ACCEPT, NEEDS_NOTE, needsRevision, PAYMENT_LABEL, payment, PLATFORMS, REVISABLE, REVISION_TO, SIDES, STATUS_LABEL, sideFromSlug } from "@/lib/affiliate-rules";
 import { todayIso } from "@/lib/leave";
 import { toIso } from "@/lib/leave-days";
+import { recordIssues } from "@/lib/watch";
 import { ActionForm } from "../../../action-form";
 import { addFile, moveValidation, saveValidation } from "../../actions";
 import { MoveForm } from "../../move-form";
@@ -30,11 +31,12 @@ export default async function ValidationPage({ params }: PageProps<"/affiliate/[
   const canUpload = actor.admin || actor.team || actor.finance;
   const delivery = side === "DELIVERY";
 
-  const [history, campaigns, publishers, today] = await Promise.all([
+  const [history, campaigns, publishers, today, issues] = await Promise.all([
     db.auditLog.findMany({ where: { entityType: "VALIDATION", entityId: String(v.id) }, include: { actor: true }, orderBy: { createdAt: "desc" } }),
     editable ? db.campaign.findMany({ where: { OR: [{ active: true, advertiser: { active: true } }, { id: v.campaignId }] }, include: { advertiser: true }, orderBy: [{ advertiser: { name: "asc" } }, { name: "asc" }] }) : [],
     editable && delivery ? db.publisher.findMany({ where: { OR: [{ active: true }, { id: v.publisherId ?? -1 }] }, orderBy: { name: "asc" } }) : [],
     todayIso(),
+    recordIssues(v),
   ]);
 
   const facts: [string, React.ReactNode][] = [
@@ -85,6 +87,16 @@ export default async function ValidationPage({ params }: PageProps<"/affiliate/[
           )}
           {v.remarks && <p className="rounded-[10px] bg-[#fcfbf9] p-3 text-sm whitespace-pre-wrap">{v.remarks}</p>}
         </div>
+
+        {issues.length > 0 && (
+          <section className="card space-y-2">
+            <h2 className="card-title">Worth checking</h2>
+            <p className="text-xs text-gray-500">Automatic comparison with earlier records. These may be fine; check them before the next step.</p>
+            <ul className="space-y-1.5 text-sm">
+              {issues.map((i) => <li key={i.key}><span className={`font-semibold ${i.high ? "text-red-700" : ""}`}>{i.title}.</span> {i.detail}</li>)}
+            </ul>
+          </section>
+        )}
 
         {moves.length > 0 && (
           <section className="card space-y-2">

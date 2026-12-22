@@ -62,6 +62,8 @@ const SECTIONS: [string, string][] = [
   ["/reports", "Monthly reports"],
   ["/finance", "Finance"],
   ["/affiliate/overview", "Affiliate overview"],
+  ["/affiliate/watch", "Campaign watch"],
+  ["/affiliate/publishers", "Publisher scorecard"],
   ["/affiliate/activity", "Affiliate activity"],
   ["/notifications", "Notifications"],
   ["/affiliate/sales", "Sales validations"],

@@ -20,6 +20,7 @@ export default async function SettingsPage() {
     getSetting("validationReminderDays", 7),
   ]);
   const aiRetentionMonths = await getSetting("aiRetentionMonths", 12);
+  const watchChangePct = await getSetting("watchChangePct", 30);
   const [agentSettings, spend, ratings] = await Promise.all([
     db.agentSetting.findMany(),
     db.aiRun.groupBy({ by: ["agent"], where: { createdAt: { gte: monthStart() } }, _sum: { costUsd: true }, _count: true }),
@@ -64,6 +65,11 @@ export default async function SettingsPage() {
           <label className="label" htmlFor="validationReminderDays">Affiliate reminders after (days)</label>
           <input className="input" id="validationReminderDays" name="validationReminderDays" type="number" min={1} max={90} defaultValue={reminderDays} required />
           <p className="mt-1 text-xs text-gray-500">A validation left unresolved this long, or a publisher that hasn&apos;t acknowledged, sends a reminder in the portal.</p>
+        </div>
+        <div className="max-w-xs">
+          <label className="label" htmlFor="watchChangePct">Campaign watch: flag volume changes of (%)</label>
+          <input className="input" id="watchChangePct" name="watchChangePct" type="number" min={5} max={100} defaultValue={watchChangePct} required />
+          <p className="mt-1 text-xs text-gray-500">Approved conversions that move this much from the month before are listed on the Campaign watch page and in the daily notification.</p>
         </div>
         <div className="max-w-xs">
           <label className="label" htmlFor="aiRetentionMonths">Keep meeting transcripts and AI logs (months)</label>

@@ -2,8 +2,8 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import type { ValidationStatus as Status } from "@prisma/client";
 import { db } from "@/lib/db";
-import { overviewFilter, requireAffiliate, shiftMonth } from "@/lib/affiliate";
-import { bucket, counted, OFFER_MODELS, PAYMENT_LABEL, payment, reconcile, STATUS_LABEL, STATUSES, type RecRow } from "@/lib/affiliate-rules";
+import { overviewFilter, requireAffiliate } from "@/lib/affiliate";
+import { bucket, counted, OFFER_MODELS, PAYMENT_LABEL, payment, reconcile, shiftMonth, STATUS_LABEL, STATUSES, type RecRow } from "@/lib/affiliate-rules";
 import { todayIso } from "@/lib/leave";
 import { StatCard } from "../../ui";
 import { amount } from "../ui";
@@ -200,6 +200,7 @@ export default async function OverviewPage({ searchParams }: PageProps<"/affilia
                             <li key={pid}>{publisherById.get(pid)?.name}: <span className="font-mono">{m(p.approved)}</span>{p.open ? <> approved, <span className="font-mono">{m(p.open)}</span> in progress</> : " approved"}</li>
                           ))}
                           {!g.publishers.size && <li>No publisher validations.</li>}
+                          <li><Link className="link" href={`/ai?q=${encodeURIComponent(`Explain the margin and conversion differences for ${c?.name} (${g.geo}) in ${g.month}`)}`}>Ask why</Link></li>
                         </ul>
                       </details>
                     </td>

@@ -8,6 +8,7 @@ import { firstCreditMonth, monthRange, proRatedQuota, toIso } from "./leave-days
 import { runMilestones } from "./milestones";
 import { sendPendingReminders } from "./notify";
 import { runAffiliateReminders } from "./notifications";
+import { runCampaignWatch } from "./watch";
 
 type NewRow = Pick<LeaveLedger, "userId" | "leaveTypeId" | "kind" | "period" | "note"> & { days: number };
 
@@ -136,6 +137,7 @@ export async function runAllJobs() {
     ["remindersSent", runDailyReminder],
     ["milestoneTasks", runMilestones],
     ["affiliateReminders", runAffiliateReminders],
+    ["campaignWatchSent", (t: string) => runCampaignWatch(t)],
     ["meetingsPastRetention", runAiRetention],
   ] as const) {
     try {

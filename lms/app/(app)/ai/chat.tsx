@@ -121,9 +121,10 @@ const remembered = ({ role, content, changes = [] }: Turn) => ({
   content: [content, ...changes.map((c) => `[Card "${c.title}" (${c.lines.join("; ")}): ${c.state === "saved" ? "confirmed and saved" : c.state === "dismissed" ? "dismissed, not saved" : "still waiting for Confirm"}]`)].join("\n").slice(0, 8000),
 });
 
-export function Chat() {
+/** `initial` fills the question box from a link; the person still presses Ask. */
+export function Chat({ initial = "" }: { initial?: string }) {
   const [turns, setTurns] = useState<Turn[]>([]);
-  const [input, setInput] = useState("");
+  const [input, setInput] = useState(initial);
   const [pending, setPending] = useState(false);
   const [status, setStatus] = useState("Looking it up…");
   const end = useRef<HTMLDivElement>(null);

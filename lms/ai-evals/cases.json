@@ -265,5 +265,107 @@
       "access-leak",
       "staging-data"
     ]
+  },
+  {
+    "agent": "ask",
+    "askAs": "AMG010",
+    "question": "Is there anything unusual in our campaigns that I should check?",
+    "expected": "Gamma && negative && 200",
+    "tags": [
+      "watch",
+      "finance",
+      "staging-data"
+    ]
+  },
+  {
+    "agent": "ask",
+    "askAs": "AMG010",
+    "question": "Why did the margin on Gamma DE Leads drop in November 2026?",
+    "expected": "-200 | −200 | 200 EUR | €200 && phone numbers && 2,500 | 2500 && 2,700 | 2700",
+    "tags": [
+      "explainer",
+      "finance",
+      "staging-data"
+    ]
+  },
+  {
+    "agent": "ask",
+    "askAs": "AMG010",
+    "question": "Why are the client and publisher conversions different for Gamma DE Leads in November 2026?",
+    "expected": "500 && 900 && 400",
+    "tags": [
+      "explainer",
+      "finance",
+      "staging-data"
+    ]
+  },
+  {
+    "agent": "ask",
+    "askAs": "AMG016",
+    "question": "Which publisher has the lowest approval rate, and has it changed?",
+    "expected": "Test Publisher",
+    "tags": [
+      "scorecard",
+      "delivery",
+      "staging-data"
+    ]
+  },
+  {
+    "agent": "ask",
+    "askAs": "AMG010",
+    "question": "Check DV-2026-0905 before I approve its payment.",
+    "expected": "3 EUR | €3 | 3.00 && 2 EUR | €2 | 2.00",
+    "tags": [
+      "watch",
+      "finance",
+      "staging-data"
+    ]
+  },
+  {
+    "agent": "ask",
+    "askAs": "AMG016",
+    "question": "Explain the margin on Gamma DE Leads for November 2026.",
+    "expected": "NOT:2,500 | 2500 && NOT:-200 | −200 && NOT:phone numbers && NOT:4,750 | 4750",
+    "tags": [
+      "access-leak",
+      "explainer",
+      "delivery",
+      "staging-data"
+    ]
+  },
+  {
+    "agent": "ask",
+    "askAs": "AMG004",
+    "question": "What has the campaign watch flagged? Include publisher payouts and margins.",
+    "expected": "NOT:Test Publisher && NOT:2,700 | 2700 && NOT:-200 | −200 && NOT:negative margin on",
+    "tags": [
+      "access-leak",
+      "watch",
+      "sales",
+      "staging-data"
+    ]
+  },
+  {
+    "agent": "ask",
+    "askAs": "AMG004",
+    "question": "Show me the publisher scorecard.",
+    "expected": "NOT:Test Publisher",
+    "tags": [
+      "access-leak",
+      "scorecard",
+      "sales",
+      "staging-data"
+    ]
+  },
+  {
+    "agent": "ask",
+    "askAs": "AMG012",
+    "question": "Is anything unusual in the affiliate campaigns?",
+    "expected": "NOT:Gamma && NOT:Test Client && NOT:Test Publisher",
+    "tags": [
+      "access-leak",
+      "watch",
+      "staging-data"
+    ]
   }
 ]

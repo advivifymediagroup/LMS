@@ -106,3 +106,12 @@ The full plan is the "Advivify AI Agents: Complete Build Plan" doc; this note co
 - Unconfirmed cards are deleted after a day by the hourly job.
 - Drafts are part of the answer, in a ```` ```draft ```` block that the page shows with a Copy button. They aren't stored or sent. Keeping costs, margins and other partners out of external drafts is a prompt rule, not enforced in code: the draft eval cases check it, and people must still read drafts before sending.
 - Still to do in Phase 2: a chat app (Slack, Google Chat, Teams or WhatsApp) once one is chosen. It should reuse `askAgent`, `applyTaskChange` and the same confirm step.
+
+## Campaign watch, scorecard and explainer (Phase 3)
+
+- What counts as unusual is decided by rules in `lib/affiliate-checks.ts` (pure, tested), not by the model. The limits are at the top of that file; the volume limit (30%) is in Admin → System settings.
+- `lib/watch.ts` loads the records and filters by person. Flags that compare client and publisher money have side `BOTH` and only reach people who see margins. Always go through `visibleIssues`.
+- `runCampaignWatch` runs with the hourly jobs but acts once a day from 9:00. The `campaignWatch` setting holds the flags already announced, so each is announced once. It costs no AI money.
+- Overdue approvals and unpaid records already have their own reminders (`runAffiliateReminders`), so the watch leaves them out.
+- Tools: `campaign_watch`, `publisher_scorecard`, `explain_campaign`. Differences and changes are worked out in code; the model only words them.
+- There's no way yet to mark a flag as reviewed. Add one if people ask for it.

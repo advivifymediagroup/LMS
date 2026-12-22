@@ -27,6 +27,12 @@ Open **Ask Advivify** in the portal menu and type a question in plain words.
 - Fill in anything in [square brackets], check the facts, then press **Copy draft** and send it yourself.
 - It's told to keep our costs, margins and other partners' details out of messages to clients and publishers. Check for them anyway before you send.
 
+**Campaign questions**
+- "Is there anything unusual I should check?" / "Check DV-2026-0905 before I approve its payment"
+- "Why did the margin on Gamma DE Leads drop in November?" (admin, Finance and Leadership)
+- "Which publisher has the lowest approval rate?" (Delivery, admin, Finance and Leadership)
+- It gives a reason only when a remark, note or meeting says so. Otherwise it tells you who could check.
+
 **Things to know**
 - It only sees what you can see in the portal. Sales sees Sales records, Delivery sees Delivery records, and only admin, Finance and Leadership see margins.
 - Every figure comes straight from the portal's records. It never adds different currencies together, so USD and INR totals are shown separately.
@@ -34,6 +40,15 @@ Open **Ask Advivify** in the portal menu and type a question in plain words.
 - It remembers the conversation only while the page is open. "Start a new chat" clears it.
 - Rate each answer: **Helpful**, **Not helpful** or **Wrong number**. "Wrong number" is the most useful: it tells us exactly what to fix.
 - Don't paste passwords, bank details or personal information into questions.
+
+## Campaign watch and Publisher scorecard
+
+- **Campaign watch** (Affiliate Operations menu) lists unusual changes from the last three months: possible duplicates, reused invoice numbers, big moves in volume, approval rate or price, negative or falling margins, paying for more conversions than the client approved, and missing client validations.
+- A flag means **someone should look**, not that something is wrong. Press **Ask why** for an explanation.
+- Once a day, from 9 am, the bell tells you about new flags only. Finance hears about all of them, Leadership about margins, and Sales and Delivery about their own records.
+- The same checks appear under **Worth checking** on each validation, drafts included, so you can fix things before submitting.
+- **Publisher scorecard** compares publishers on approval rate, disputes, revisions and cost over 3, 6 or 12 months.
+- For flags to work, enter validations every month, with the same platform and offer model each time.
 
 ## Meeting notes
 

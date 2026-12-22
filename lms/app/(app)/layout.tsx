@@ -45,6 +45,8 @@ async function AppShell({ children }: { children: React.ReactNode }) {
     ...(seesAll || dept?.name === "Sales" ? [{ href: "/affiliate/sales", label: "Sales validations" }] : []),
     ...(seesAll || dept?.name === "Delivery" ? [{ href: "/affiliate/delivery", label: "Delivery validations" }] : []),
   ];
+  if (affiliate.length) affiliate.unshift({ href: "/affiliate/watch", label: "Campaign watch" });
+  if (seesAll || dept?.name === "Delivery") affiliate.push({ href: "/affiliate/publishers", label: "Publisher scorecard" });
   if (affiliate.length) affiliate.push({ href: "/affiliate/directory", label: "Clients & publishers" }, { href: "/affiliate/activity", label: "Activity log" });
   const roleLabel = user.role === "EMPLOYEE" && today < probation ? "New hire" : ROLE_LABEL[user.role];
 
