@@ -49,3 +49,20 @@ export function canMoveTask(me: Actor, t: TaskRef): boolean {
 export function canViewTask(me: Actor, t: TaskRef): boolean {
   return me.role === "ADMIN" || t.assigneeId === me.id || (t.departmentId !== null && t.departmentId === me.departmentId);
 }
+
+export const STATUS_LABELS = { TODO: "To do", DOING: "In progress", REVIEW: "In review", DONE: "Done" } as const;
+type Status = keyof typeof STATUS_LABELS;
+
+/** When a task counts as completed after a status change: kept if it was already done, cleared if reopened. */
+export const completedAt = (from: Status, to: Status, prev: Date | null) => (to !== "DONE" ? null : from === "DONE" ? prev : new Date());
+
+/** The one person a typed name means: an exact full name, else the only one whose name contains every word. Null if none or several. */
+export function matchPerson<P extends { name: string }>(people: P[], name: string): P | null {
+  const q = name.trim().toLowerCase();
+  if (!q) return null;
+  const exact = people.filter((p) => p.name.toLowerCase() === q);
+  if (exact.length) return exact.length === 1 ? exact[0] : null;
+  const words = q.split(/\s+/);
+  const close = people.filter((p) => { const parts = p.name.toLowerCase().split(/\s+/); return words.every((w) => parts.includes(w)); });
+  return close.length === 1 ? close[0] : null;
+}

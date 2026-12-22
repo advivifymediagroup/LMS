@@ -1,6 +1,14 @@
 import type { User } from "@prisma/client";
 import { db } from "./db";
 
+/** People this user may assign a task to (the task form's rule): admins anyone active, leads their team, others themselves. */
+export const assignablePeople = (me: User) =>
+  db.user.findMany({
+    where: { isActive: true, ...(me.role === "ADMIN" ? {} : me.role === "LEAD" ? { departmentId: me.departmentId ?? -1 } : { id: me.id }) },
+    select: { id: true, name: true, departmentId: true },
+    orderBy: { name: "asc" },
+  });
+
 /** Checks the team and assignee are allowed for this user. Returns an error message or null. */
 export async function checkTaskScope(me: User, departmentId: number, assigneeId: number | null) {
   if (me.role !== "ADMIN" && departmentId !== me.departmentId) return "You can only add tasks to your own team.";

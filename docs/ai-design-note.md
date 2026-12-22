@@ -44,10 +44,10 @@ The full plan is the "Advivify AI Agents: Complete Build Plan" doc; this note co
   prompt and chat at the cache price. Check `AiRun.cacheReadTokens` is above zero after the second round.
 - Meeting summaries use a JSON schema (`output_config.format`) and a 170-second timeout. The web server must allow
   requests that long (`proxy_read_timeout 180s` in nginx); staging has it, prod needs it when Phase 1 ships.
-- Answers aren't streamed yet: the page shows "Looking it up…" for the 5 to 10 seconds an answer takes.
 
 ## Adding a tool
 
+0. A tool never saves. One that changes something returns a `Proposal` (see "Task changes" below).
 1. Write it in `lib/ai/tools.ts` with a strict JSON schema (`additionalProperties: false`, every field required)
    and a Zod schema for the same input.
 2. Filter by the asking user with the page's existing access rule. Return only the fields the answer needs, plus a link.
@@ -97,3 +97,12 @@ The full plan is the "Advivify AI Agents: Complete Build Plan" doc; this note co
 - `/ai/chat` streams the answer as lines of JSON: `{delta}` while it's written, `{reset}` when that text was only a lead-in to a tool call, `{status}` while a tool runs, then the final `{answer, runId}` or `{unavailable}`. Measured on staging (Dec 2026): answers stream word by word, but once tool results are in the conversation the API sends the answer in one burst at the end, so for most portal questions the progress you see is the status line. The header `X-Accel-Buffering: no` stops nginx holding it back. The eval runner calls `askAgent` without streaming.
 - Admin → System settings → "Keep meeting transcripts and AI logs (months)", 12 by default. The hourly job deletes older meetings (with unconfirmed action items) and clears `AiRun.toolCalls` on older runs. Costs and created tasks stay. Question and answer text is never stored.
 - Staff guide: `docs/ask-advivify-guide.md`. Question sheet for Finance and Sales: `lms/ai-evals/question-sheet.csv`.
+
+## Task changes and drafts (Phase 2)
+
+- The assistant can't save anything. `propose_new_task` and `propose_task_update` check the change against the asker's rights and return a proposal; `askAgent` stores it as a PENDING `AiProposal` and returns it in `changes`. The chat shows a card.
+- Confirm calls `applyTaskChange` (`lib/task-changes.ts`): only the asker, only once, rights checked again, and refused if a field it changes has moved since. The audit entry is in the person's name with `fromAssistant: true`.
+- Text in meeting notes or pasted emails could try to trigger a change. The prompt forbids it, and the Confirm click is the real protection.
+- Unconfirmed cards are deleted after a day by the hourly job.
+- Drafts are part of the answer, in a ```` ```draft ```` block that the page shows with a Copy button. They aren't stored or sent. Keeping costs, margins and other partners out of external drafts is a prompt rule, not enforced in code: the draft eval cases check it, and people must still read drafts before sending.
+- Still to do in Phase 2: a chat app (Slack, Google Chat, Teams or WhatsApp) once one is chosen. It should reuse `askAgent`, `applyTaskChange` and the same confirm step.

@@ -119,6 +119,8 @@ export async function runAiRetention(today: string) {
       await tx.meeting.deleteMany({ where: { id: { in: ids } } });
       await writeAudit(tx, { action: "DELETE", entityType: "MEETING", metadata: { retentionMonths: months, meetingIds: ids } });
     });
+  // Chat suggestions nobody confirmed can't be reached once the page is closed.
+  await db.aiProposal.deleteMany({ where: { agent: "ask", status: "PENDING", createdAt: { lt: new Date(Date.now() - 86_400_000) } } });
   await db.aiRun.updateMany({ where: { createdAt: { lt: cutoff }, NOT: { toolCalls: { equals: Prisma.DbNull } } }, data: { toolCalls: Prisma.DbNull } });
   return ids.length;
 }

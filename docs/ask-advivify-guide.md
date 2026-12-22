@@ -13,7 +13,19 @@ Open **Ask Advivify** in the portal menu and type a question in plain words.
 
 **What it can't do yet**
 - Leave, calendar, monthly reports, policies and invoices.
-- Change anything. It only reads. To update a record, open it from the link in the answer.
+- Change anything except tasks. To update a validation or another record, open it from the link in the answer.
+- Send messages. It writes drafts; you check, copy and send them.
+
+**Updating tasks**
+- "Mark my login redirect task as done" / "Move the Alpha report to Friday" / "Add a task for me to call the client tomorrow"
+- A card shows exactly what will change. **Nothing is saved until you press Confirm.** Dismiss it if it's wrong, then ask again.
+- The task board's rules apply: you can change the status of tasks assigned to you, and the other details of tasks you created. Team leads can change any task in their team.
+- Confirm before you leave the page: the card goes away when you close it.
+
+**Drafting messages**
+- "Draft a reply to this email: …" (paste the email) / "Write a payment reminder to Alpha for November"
+- Fill in anything in [square brackets], check the facts, then press **Copy draft** and send it yourself.
+- It's told to keep our costs, margins and other partners' details out of messages to clients and publishers. Check for them anyway before you send.
 
 **Things to know**
 - It only sees what you can see in the portal. Sales sees Sales records, Delivery sees Delivery records, and only admin, Finance and Leadership see margins.

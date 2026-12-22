@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { canEditTask, canMoveTask, canViewTask, dueGroup, dueLabel, initials } from "./task-rules.ts";
+import { completedAt, matchPerson, canEditTask, canMoveTask, canViewTask, dueGroup, dueLabel, initials } from "./task-rules.ts";
 
 test("dueGroup buckets by due date", () => {
   const today = "2026-11-12";
@@ -36,4 +36,20 @@ test("task visibility is per team", () => {
   assert.equal(canViewTask({ id: 3, role: "EMPLOYEE", departmentId: 2 }, t), false);
   assert.equal(canViewTask({ id: 4, role: "LEAD", departmentId: 2 }, t), false);
   assert.equal(canViewTask({ id: 5, role: "EMPLOYEE", departmentId: null }, { ...t, assigneeId: 5 }), true);
+});
+
+test("matchPerson: exact name wins, else the only close match", () => {
+  const people = [{ name: "Asha Rao" }, { name: "Asha Rao Mehta" }, { name: "Vikram Singh" }];
+  assert.equal(matchPerson(people, "asha rao"), people[0]);
+  assert.equal(matchPerson(people, "Vikram"), people[2]);
+  assert.equal(matchPerson(people, "Asha"), null); // two people
+  assert.equal(matchPerson(people, "Vik"), null); // part of a word isn't enough
+  assert.equal(matchPerson(people, ""), null);
+});
+
+test("completedAt: set once, kept while done, cleared on reopening", () => {
+  const d = new Date("2026-12-01T00:00:00Z");
+  assert.ok(completedAt("DOING", "DONE", null) instanceof Date);
+  assert.equal(completedAt("DONE", "DONE", d), d);
+  assert.equal(completedAt("DONE", "TODO", d), null);
 });

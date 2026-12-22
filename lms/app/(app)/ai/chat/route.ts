@@ -4,11 +4,11 @@ import { askAgent } from "@/lib/ai";
 import { limited } from "@/lib/rate-limit";
 
 const body = z.object({
-  message: z.string().trim().min(1).max(2000),
+  message: z.string().trim().min(1).max(8000),
   history: z.array(z.object({ role: z.enum(["user", "assistant"]), content: z.string().max(8000) })).max(20).default([]),
 });
 
-/** Ask Advivify endpoint: POST { message, history? } → streamed lines, ending with { answer, runId } or { unavailable }. */
+/** Ask Advivify endpoint: POST { message, history? } → streamed lines, ending with { answer, runId, changes } or { unavailable }. */
 export async function POST(req: Request) {
   const me = await currentUser();
   if (!me || me.mustChangePassword) return Response.json({ error: "Log in first." }, { status: 401 });

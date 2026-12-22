@@ -5,16 +5,9 @@ import { writeAudit } from "./audit";
 import { db } from "./db";
 import { fromIso } from "./leave";
 import { toIso } from "./leave-days";
+import { assignablePeople } from "./task-scope";
 
 export const MAX_TRANSCRIPT = 300_000; // about 3 hours of talk
-
-/** People this user may assign a task to (the task form's rule): admins anyone active, leads their team, others themselves. */
-export const assignablePeople = (me: User) =>
-  db.user.findMany({
-    where: { isActive: true, ...(me.role === "ADMIN" ? {} : me.role === "LEAD" ? { departmentId: me.departmentId ?? -1 } : { id: me.id }) },
-    select: { id: true, name: true, departmentId: true },
-    orderBy: { name: "asc" },
-  });
 
 /** A meeting the user may open (their own; admins all), or null. */
 export async function visibleMeeting(me: User, id: number) {

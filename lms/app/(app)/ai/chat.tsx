@@ -2,12 +2,14 @@
 
 import Link from "next/link";
 import { Fragment, useRef, useState } from "react";
-import { rateAnswer } from "./actions";
+import { splitDrafts } from "@/lib/ai/draft";
+import { confirmChange, dismissChange, rateAnswer } from "./actions";
 
-type Turn = { role: "user" | "assistant"; content: string; runId?: number; failed?: boolean };
+type Change = { id: number; title: string; lines: string[]; link: string | null; state?: "saved" | "dismissed" };
+type Turn = { role: "user" | "assistant"; content: string; runId?: number; failed?: boolean; changes?: Change[] };
 type Rating = "UP" | "DOWN" | "WRONG_NUMBER";
 
-const EXAMPLES = ["What tasks do I have open?", "What is my team working on this week?", "Which publisher payouts are due?", "What was the margin by client last month?"];
+const EXAMPLES = ["What tasks do I have open?", "Which of my tasks are overdue?", "Draft a short message to my team about this week's tasks", "Which publisher payouts are due?", "What was the margin by client last month?"];
 
 /** **bold** and [text](/path) links. Only links inside the portal become links. */
 function Inline({ text }: { text: string }) {
@@ -64,6 +66,61 @@ function Feedback({ runId }: { runId: number }) {
   );
 }
 
+/** A message for the person to check, copy and send themselves. */
+function Draft({ text }: { text: string }) {
+  const [note, setNote] = useState("");
+  const copy = () => navigator.clipboard.writeText(text).then(() => setNote("Copied."), () => setNote("Couldn't copy. Select the text instead."));
+  return (
+    <div className="my-3 rounded border border-gray-200 bg-gray-50 p-3">
+      <p className="text-sm leading-relaxed whitespace-pre-wrap">{text}</p>
+      <div className="mt-3 flex flex-wrap items-center gap-2 text-xs text-gray-600">
+        <button type="button" onClick={copy} className="btn btn-sm hover:cursor-pointer">Copy draft</button>
+        <span role="status">{note || "Not sent. Check it before you send it."}</span>
+      </div>
+    </div>
+  );
+}
+
+/** One suggested change. Nothing is saved until Confirm. */
+function ChangeCard({ change, onDone }: { change: Change; onDone: (c: Partial<Change>) => void }) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const run = async (job: () => Promise<void>) => {
+    setBusy(true);
+    setError("");
+    try { await job(); } catch { setError("Couldn't reach the portal. Try again."); }
+    setBusy(false);
+  };
+  const confirm = () => run(async () => {
+    const r = await confirmChange(change.id);
+    if ("error" in r) setError(r.error);
+    else onDone({ state: "saved", link: r.link });
+  });
+  const dismiss = () => run(async () => { await dismissChange(change.id); onDone({ state: "dismissed" }); });
+  return (
+    <div className="mt-3 rounded border border-brand-500 p-3 text-sm">
+      <p className="font-medium">{change.link ? <Link href={change.link} className="underline">{change.title}</Link> : change.title}</p>
+      <ul className="mt-1 space-y-0.5 text-gray-600">{change.lines.map((l, i) => <li key={i} className="whitespace-pre-wrap">{l}</li>)}</ul>
+      {change.state ? (
+        <p className="mt-2 text-gray-600" role="status">{change.state === "saved" ? "Saved." : "Dismissed. Nothing changed."}</p>
+      ) : (
+        <div className="mt-3 flex flex-wrap items-center gap-2">
+          <button type="button" onClick={confirm} disabled={busy} className="btn btn-sm btn-accent hover:cursor-pointer">Confirm</button>
+          <button type="button" onClick={dismiss} disabled={busy} className="btn btn-sm hover:cursor-pointer">Dismiss</button>
+          <span className="text-xs text-gray-500">Not saved yet</span>
+        </div>
+      )}
+      {error && <p className="mt-2 text-red-600" role="alert">{error}</p>}
+    </div>
+  );
+}
+
+/** An earlier turn as the assistant should remember it, including what happened to its cards. */
+const remembered = ({ role, content, changes = [] }: Turn) => ({
+  role,
+  content: [content, ...changes.map((c) => `[Card "${c.title}" (${c.lines.join("; ")}): ${c.state === "saved" ? "confirmed and saved" : c.state === "dismissed" ? "dismissed, not saved" : "still waiting for Confirm"}]`)].join("\n").slice(0, 8000),
+});
+
 export function Chat() {
   const [turns, setTurns] = useState<Turn[]>([]);
   const [input, setInput] = useState("");
@@ -74,7 +131,7 @@ export function Chat() {
   async function ask(question: string) {
     const q = question.trim();
     if (!q || pending) return;
-    const history = turns.filter((t) => !t.failed && t.content).slice(-10).map(({ role, content }) => ({ role, content }));
+    const history = turns.filter((t) => !t.failed && t.content).slice(-10).map(remembered);
     setTurns((t) => [...t, { role: "user", content: q }, { role: "assistant", content: "" }]);
     setInput("");
     setPending(true);
@@ -102,7 +159,7 @@ export function Chat() {
             if ("delta" in e) show({ role: "assistant", content: (text += e.delta) });
             else if ("reset" in e) show({ role: "assistant", content: (text = "") });
             else if ("status" in e) setStatus(e.status);
-            else final = e.answer ? { role: "assistant", content: e.answer, runId: e.runId } : { role: "assistant", content: e.unavailable ?? "Something went wrong.", failed: true };
+            else final = e.answer ? { role: "assistant", content: e.answer, runId: e.runId, changes: e.changes } : { role: "assistant", content: e.unavailable ?? "Something went wrong.", failed: true };
           }
         }
       }
@@ -114,6 +171,9 @@ export function Chat() {
     setTimeout(() => end.current?.scrollIntoView({ behavior: "smooth" }), 50);
   }
 
+  const patchChange = (id: number, patch: Partial<Change>) =>
+    setTurns((all) => all.map((t) => (t.changes?.some((c) => c.id === id) ? { ...t, changes: t.changes.map((c) => (c.id === id ? { ...c, ...patch } : c)) } : t)));
+
   return (
     <div className="space-y-4">
       {!turns.length && (
@@ -123,10 +183,11 @@ export function Chat() {
       )}
       {turns.filter((t) => t.role === "user" || t.content).map((t, i) =>
         t.role === "user" ? (
-          <div key={i} className="ml-auto w-fit max-w-[85%] rounded-lg bg-char px-3 py-2 text-sm text-paper">{t.content}</div>
+          <div key={i} className="ml-auto w-fit max-w-[85%] rounded-lg bg-char px-3 py-2 text-sm whitespace-pre-wrap text-paper">{t.content}</div>
         ) : (
           <div key={i} className={`card ${t.failed ? "text-gray-600" : ""}`}>
-            <Answer text={t.content} />
+            {splitDrafts(t.content).map((p, j) => (p.draft ? <Draft key={j} text={p.text} /> : <Answer key={j} text={p.text} />))}
+            {t.changes?.map((c) => <ChangeCard key={c.id} change={c} onDone={(patch) => patchChange(c.id, patch)} />)}
             {t.runId && <Feedback runId={t.runId} />}
           </div>
         ),
@@ -134,8 +195,12 @@ export function Chat() {
       {pending && !turns[turns.length - 1]?.content && <div className="card text-sm text-gray-500" role="status">{status}</div>}
       <div ref={end} />
       <form onSubmit={(e) => { e.preventDefault(); void ask(input); }} className="flex gap-2">
-        <label htmlFor="ask" className="sr-only">Your question</label>
-        <input id="ask" className="input flex-1" value={input} onChange={(e) => setInput(e.target.value)} maxLength={2000} placeholder="Ask a question" autoComplete="off" />
+        <label htmlFor="ask" className="sr-only">Your question. Enter sends, Shift and Enter starts a new line.</label>
+        <textarea
+          id="ask" className="input flex-1 resize-y" rows={2} value={input} onChange={(e) => setInput(e.target.value)} maxLength={8000}
+          placeholder="Ask a question, or say what to change or write" autoComplete="off"
+          onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); void ask(input); } }}
+        />
         <button type="submit" className="btn btn-accent hover:cursor-pointer" disabled={pending || !input.trim()}>Ask</button>
       </form>
       {turns.length > 0 && (

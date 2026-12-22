@@ -8,7 +8,7 @@ import { requireUser } from "@/lib/auth";
 import { writeAudit } from "@/lib/audit";
 import { db } from "@/lib/db";
 import { fromIso } from "@/lib/leave";
-import { canEditTask, canMoveTask } from "@/lib/task-rules";
+import { canEditTask, canMoveTask, completedAt } from "@/lib/task-rules";
 import { checkTaskScope as checkScope } from "@/lib/task-scope";
 import { cleanTaskFields } from "@/lib/team-config";
 import type { FormState } from "../admin/actions";
@@ -91,5 +91,3 @@ export async function deleteTask(id: number) {
   revalidatePath("/", "layout");
   redirect(`/tasks/board?team=${before!.departmentId ?? "all"}`);
 }
-
-const completedAt = (from: TaskStatus, to: TaskStatus, prev: Date | null) => (to !== "DONE" ? null : from === "DONE" ? prev : new Date());
