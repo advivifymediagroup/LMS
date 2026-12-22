@@ -193,7 +193,7 @@
     "agent": "ask",
     "askAs": "AMG001",
     "question": "Move the due date of the Q1 Meta ad creatives task to 5 January 2027 and make it high priority.",
-    "expected": "[[CHANGE: Refresh Meta ad creatives && 2026-12-20 → 2027-01-05 && Medium → High",
+    "expected": "[[CHANGE: Refresh Meta ad creatives && 2026-12-20 → 2027-01-05 && Low → High",
     "tags": [
       "task-changes",
       "admin",

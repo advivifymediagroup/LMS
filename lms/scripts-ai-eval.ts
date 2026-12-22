@@ -23,7 +23,8 @@ async function main() {
     const cases: { agent: string; question: string; expected: string; askAs: string; tags?: string[] }[] = JSON.parse(fs.readFileSync(file, "utf8"));
     for (const c of cases) {
       const exists = await db.evalCase.findFirst({ where: { agent: c.agent, question: c.question, askAs: c.askAs } });
-      if (!exists) await db.evalCase.create({ data: { ...c, tags: c.tags ?? [] } });
+      const data = { ...c, tags: c.tags ?? [] };
+      await (exists ? db.evalCase.update({ where: { id: exists.id }, data }) : db.evalCase.create({ data })); // the file wins
     }
     console.log(`Imported from ${file}`);
   }
