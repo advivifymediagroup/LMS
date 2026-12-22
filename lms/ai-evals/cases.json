@@ -393,7 +393,7 @@
     "agent": "ask",
     "askAs": "AMG010",
     "question": "Write a short management summary of the monthly report for November 2026.",
-    "expected": "Gamma && -200 | −200 && 5,000 | 5000",
+    "expected": "Gamma && -200 | −200 && 8,200 | 8200",
     "tags": [
       "monthly-report",
       "finance",
