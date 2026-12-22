@@ -77,7 +77,7 @@ function payments(invoices: InvoiceRow[], today: string): Factor {
   return {
     name: "Payments",
     score: 1 - avg(days.map((d) => (d === 0 ? 0 : d <= LATE_INVOICE_DAYS ? 0.5 : 1))),
-    reason: late ? `${late} of ${plural(due.length, "invoice")} late, the longest by ${plural(Math.max(...days), "day")}${unpaid ? `; ${unpaid} still unpaid` : ""}.` : `${plural(due.length, "invoice")} paid on time.`,
+    reason: late ? `${late} of ${plural(due.length, "invoice")} ${unpaid ? "overdue or paid late" : "paid late"}, the longest by ${plural(Math.max(...days), "day")}${unpaid ? `; ${unpaid} still unpaid` : ""}.` : `${plural(due.length, "invoice")} paid on time.`,
   };
 }
 

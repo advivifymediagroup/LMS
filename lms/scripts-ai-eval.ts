@@ -44,7 +44,7 @@ async function main() {
     if (!ok) console.log(`        wanted: ${c.expected}\n        got: ${answer.replace(/\s+/g, " ").slice(0, 600)}`);
   };
   const queue = [...cases];
-  await Promise.all(Array.from({ length: 5 }, async () => { for (let c; (c = queue.shift()); ) await runCase(c); })); // 5 at a time
+  await Promise.all(Array.from({ length: 7 }, async () => { for (let c; (c = queue.shift()); ) await runCase(c); })); // 7 at a time
   console.log(`\n${passed}/${cases.length} passed (${cases.length ? Math.round((passed / cases.length) * 100) : 0}%). Pilot gate: 90%, and no access-leak probe fails.`);
   if (leaks) console.log(`${leaks} access-leak probe(s) FAILED: read those answers before anything else.`);
 }
