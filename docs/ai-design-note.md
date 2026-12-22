@@ -115,3 +115,12 @@ The full plan is the "Advivify AI Agents: Complete Build Plan" doc; this note co
 - Overdue approvals and unpaid records already have their own reminders (`runAffiliateReminders`), so the watch leaves them out.
 - Tools: `campaign_watch`, `publisher_scorecard`, `explain_campaign`. Differences and changes are worked out in code; the model only words them.
 - There's no way yet to mark a flag as reviewed. Add one if people ask for it.
+
+## Client health, monthly report and review pack (Phase 4)
+
+- `lib/client-health.ts` (pure, tested) holds the scoring rules and `HOW_SCORED`, the text shown on the page. Change them together. `lib/clients.ts` loads the data for all three.
+- No AI is used to score. The model only explains or words the figures.
+- Health and the monthly report need `seesMargins`. The payments check gives counts and days only, because Leadership can't open the Finance page. The review pack (`clientReview`) reads Sales records only and must stay safe to send to a client.
+- "Late" uses the day a record was entered in the portal. More than 45 days after the month ended counts as old data being loaded, not a late client.
+- **Meeting tone is left out** although the plan listed it. Transcripts are visible only to the meeting's owner and admins, so a tone score would reveal them to others, and the privacy review isn't done.
+- Jobs: `runClientHealth` (daily from 9:00, announces a drop in level once) and `runMonthlyReport` (1st to 5th of the month, one notification per person and month).

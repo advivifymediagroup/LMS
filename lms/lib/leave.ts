@@ -12,6 +12,12 @@ export async function todayIso() {
   return new Intl.DateTimeFormat("en-CA", { timeZone: tz }).format(new Date());
 }
 
+/** The hour now (0-23) in the company timezone. */
+export async function companyHour() {
+  const tz = await getSetting("timezone", "Asia/Kolkata");
+  return Number(new Intl.DateTimeFormat("en-GB", { timeZone: tz, hour: "2-digit", hourCycle: "h23" }).format(new Date()));
+}
+
 export const fromIso = (iso: string) => new Date(iso + "T00:00:00Z");
 
 /** Per active leave type: ledger total, days held by pending requests, and what's left to apply. */

@@ -52,4 +52,14 @@ JOIN "Campaign" c ON c.name = 'Gamma DE Leads'
 LEFT JOIN "Publisher" p ON p.name = v.publisher
 JOIN "User" u ON u."employeeId" = v.owner
 ON CONFLICT (number) DO NOTHING;
+
+-- Phase 4: one overdue and one paid client invoice, for the payments check in client health.
+INSERT INTO "Invoice"(number, client, amount, currency, "issueDate", "dueDate", status, "paidDate", "createdById", "updatedAt")
+SELECT v.number, v.client, v.amount, v.currency, v.issued::date, v.due::date, v.status::"InvoiceStatus", v.paid::date, u.id, now()
+FROM (VALUES
+  ('TEST-INV-1', 'Test Client Gamma', 4750, 'EUR', '2026-10-10', '2026-11-09', 'SENT', NULL),
+  ('TEST-INV-2', 'Test Client Alpha', 5000, 'USD', '2026-11-10', '2026-12-10', 'PAID', '2026-12-08')
+) v(number, client, amount, currency, issued, due, status, paid)
+JOIN "User" u ON u."employeeId" = 'AMG010'
+ON CONFLICT (number) DO NOTHING;
 COMMIT;

@@ -7,7 +7,9 @@ export type CheckRow = MoneyRow & {
   /** Before deductions. */
   amount: number;
   invoiceNumber: string | null; files: number; ownerId: number; revision: number;
-  client: string; campaign: string; publisher: string | null;
+  clientId: number; client: string; campaign: string; publisher: string | null;
+  /** Day the record was entered in the portal. */
+  createdOn: string;
 };
 export type Issue = {
   /** Stable while the issue lasts, so it's announced once. */

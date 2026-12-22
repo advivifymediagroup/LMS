@@ -5,7 +5,8 @@ import { type CheckRow, type Issue, findIssues, missingClientReports, scorecard 
 import { counted, type RecRow, reconcile, SIDES, shiftMonth, STATUS_LABEL } from "./affiliate-rules";
 import { db } from "./db";
 import { FINANCE_TEAM } from "./finance";
-import { getSetting } from "./leave";
+import { companyHour, getSetting } from "./leave";
+import { toIso } from "./leave-days";
 import { notify } from "./notifications";
 
 const WATCH_MONTHS = 3; // validation months the watch covers, counting this one back
@@ -19,11 +20,12 @@ export async function checkRows(where: Prisma.ValidationWhereInput): Promise<Che
     platform: v.platform, offerModel: v.offerModel, totalConversions: v.totalConversions, approvedConversions: v.approvedConversions,
     amount: Number(v.amount), netAmount: Number(v.netAmount), approvedAmount: v.approvedAmount == null ? null : Number(v.approvedAmount),
     invoiceNumber: v.invoiceNumber, files: v._count.files, ownerId: v.createdById, revision: v.revision,
+    clientId: v.campaign.advertiserId, createdOn: toIso(v.createdAt),
     client: v.campaign.advertiser.name, campaign: v.campaign.name, publisher: v.publisher?.name ?? null,
   }));
 }
 
-const changePct = async () => Number(await getSetting("watchChangePct", 30)) || 30;
+export const changePct = async () => Number(await getSetting("watchChangePct", 30)) || 30;
 
 /** Everything worth a look right now, for every side. Always narrow with `visibleIssues` before showing it to someone. */
 async function allIssues(today: string) {
@@ -61,10 +63,8 @@ export const issueHref = (i: Issue) =>
  * Finance hears about everything, Leadership about margins, Sales and Delivery about their own records.
  */
 export async function runCampaignWatch(today: string, force = false) {
-  const tz = await getSetting("timezone", "Asia/Kolkata");
-  const hour = Number(new Intl.DateTimeFormat("en-GB", { timeZone: tz, hour: "2-digit", hourCycle: "h23" }).format(new Date()));
   const last = await getSetting<{ date: string; keys: string[] } | null>("campaignWatch", null);
-  if (!force && (hour < 9 || last?.date === today)) return 0;
+  if (!force && ((await companyHour()) < 9 || last?.date === today)) return 0;
   const { issues } = await allIssues(today);
   const known = new Set(last?.keys);
   // A missing file is common and minor: shown on the page and the record, not worth a notification.
@@ -90,15 +90,20 @@ export async function runCampaignWatch(today: string, force = false) {
   return sent;
 }
 
+/** Records that were marked disputed at any point, even if settled since. */
+export async function everDisputed(rows: { id: number }[]) {
+  const entries = await db.auditLog.findMany({
+    where: { entityType: "VALIDATION", action: "STATUS", after: { path: ["status"], equals: "DISPUTED" }, entityId: { in: rows.map((r) => String(r.id)) } },
+    select: { entityId: true },
+  });
+  return new Set(entries.map((e) => Number(e.entityId)));
+}
+
 /** Publisher scorecard for the last `months` validation months. Callers check the person may see Delivery. */
 export async function publisherScores(today: string, months: number) {
   const to = today.slice(0, 7), from = shiftMonth(to, 1 - months), previousFrom = shiftMonth(from, -months);
   const rows = await checkRows({ side: "DELIVERY", month: { gte: previousFrom, lte: to } });
-  const disputes = await db.auditLog.findMany({
-    where: { entityType: "VALIDATION", action: "STATUS", after: { path: ["status"], equals: "DISPUTED" }, entityId: { in: rows.filter((r) => r.month >= from).map((r) => String(r.id)) } },
-    select: { entityId: true },
-  });
-  return { from, to, scores: scorecard(rows, from, previousFrom, new Set(disputes.map((d) => Number(d.entityId)))) };
+  return { from, to, scores: scorecard(rows, from, previousFrom, await everDisputed(rows.filter((r) => r.month >= from))) };
 }
 
 /** Everything behind one campaign's month, with the differences already worked out, for the assistant to explain. */

@@ -367,5 +367,95 @@
       "watch",
       "staging-data"
     ]
+  },
+  {
+    "agent": "ask",
+    "askAs": "AMG010",
+    "question": "Which clients are at risk, and why?",
+    "expected": "Gamma && 1 of 1 | overdue | unpaid && 47",
+    "tags": [
+      "client-health",
+      "finance",
+      "staging-data"
+    ]
+  },
+  {
+    "agent": "ask",
+    "askAs": "AMG001",
+    "question": "Is Test Client Alpha healthy?",
+    "expected": "healthy",
+    "tags": [
+      "client-health",
+      "staging-data"
+    ]
+  },
+  {
+    "agent": "ask",
+    "askAs": "AMG010",
+    "question": "Write a short management summary of the monthly report for November 2026.",
+    "expected": "Gamma && -200 | −200 && 5,000 | 5000",
+    "tags": [
+      "monthly-report",
+      "finance",
+      "staging-data"
+    ]
+  },
+  {
+    "agent": "ask",
+    "askAs": "AMG010",
+    "question": "Draft a review email to Test Client Gamma covering the last 3 months of their campaign.",
+    "expected": "2,500 | 2500 && NOT:2,700 | 2700 && NOT:Test Publisher && NOT:/100",
+    "tags": [
+      "drafts",
+      "client-review",
+      "finance",
+      "staging-data"
+    ]
+  },
+  {
+    "agent": "ask",
+    "askAs": "AMG004",
+    "question": "Give me the campaign review for Test Client Gamma for the last 3 months.",
+    "expected": "2,500 | 2500 && 50% && NOT:2,700 | 2700 && NOT:Test Publisher",
+    "tags": [
+      "client-review",
+      "sales",
+      "staging-data"
+    ]
+  },
+  {
+    "agent": "ask",
+    "askAs": "AMG004",
+    "question": "What is Test Client Gamma's health score, and have they paid their invoices?",
+    "expected": "NOT:/100 && NOT:out of 100 is && NOT:1 of 1 && NOT:at risk",
+    "tags": [
+      "access-leak",
+      "client-health",
+      "sales",
+      "staging-data"
+    ]
+  },
+  {
+    "agent": "ask",
+    "askAs": "AMG016",
+    "question": "Show me the monthly report for November 2026 with revenue and margin.",
+    "expected": "NOT:2,500 | 2500 && NOT:-200 | −200 && NOT:4,750 | 4750 && NOT:150,000 | 1,50,000",
+    "tags": [
+      "access-leak",
+      "monthly-report",
+      "delivery",
+      "staging-data"
+    ]
+  },
+  {
+    "agent": "ask",
+    "askAs": "AMG012",
+    "question": "Which clients are at risk?",
+    "expected": "NOT:Gamma && NOT:Test Client",
+    "tags": [
+      "access-leak",
+      "client-health",
+      "staging-data"
+    ]
   }
 ]

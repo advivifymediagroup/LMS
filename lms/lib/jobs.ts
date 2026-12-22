@@ -3,11 +3,12 @@
 import { Prisma, type LeaveLedger } from "@prisma/client";
 import { writeAudit } from "./audit";
 import { db } from "./db";
-import { getSetting, probationEnd, todayIso } from "./leave";
+import { companyHour, getSetting, probationEnd, todayIso } from "./leave";
 import { firstCreditMonth, monthRange, proRatedQuota, toIso } from "./leave-days";
 import { runMilestones } from "./milestones";
 import { sendPendingReminders } from "./notify";
 import { runAffiliateReminders } from "./notifications";
+import { runClientHealth, runMonthlyReport } from "./clients";
 import { runCampaignWatch } from "./watch";
 
 type NewRow = Pick<LeaveLedger, "userId" | "leaveTypeId" | "kind" | "period" | "note"> & { days: number };
@@ -98,10 +99,8 @@ export async function runYearEnd(today: string) {
 
 /** Daily pending-approval digest, once per day from 9:00 company time. */
 export async function runDailyReminder(today: string, force = false) {
-  const tz = await getSetting("timezone", "Asia/Kolkata");
-  const hour = Number(new Intl.DateTimeFormat("en-GB", { timeZone: tz, hour: "2-digit", hourCycle: "h23" }).format(new Date()));
   const last = await getSetting<string | null>("lastReminderDate", null);
-  if (!force && (hour < 9 || last === today)) return 0;
+  if (!force && ((await companyHour()) < 9 || last === today)) return 0;
   const sent = await sendPendingReminders();
   await db.setting.upsert({ where: { key: "lastReminderDate" }, update: { value: today }, create: { key: "lastReminderDate", value: today } });
   return sent;
@@ -138,6 +137,8 @@ export async function runAllJobs() {
     ["milestoneTasks", runMilestones],
     ["affiliateReminders", runAffiliateReminders],
     ["campaignWatchSent", (t: string) => runCampaignWatch(t)],
+    ["clientHealthSent", (t: string) => runClientHealth(t)],
+    ["monthlyReportSent", (t: string) => runMonthlyReport(t)],
     ["meetingsPastRetention", runAiRetention],
   ] as const) {
     try {

@@ -3,7 +3,7 @@ import { redirect } from "next/navigation";
 import type { ValidationStatus as Status } from "@prisma/client";
 import { db } from "@/lib/db";
 import { overviewFilter, requireAffiliate } from "@/lib/affiliate";
-import { bucket, counted, OFFER_MODELS, PAYMENT_LABEL, payment, reconcile, shiftMonth, STATUS_LABEL, STATUSES, type RecRow } from "@/lib/affiliate-rules";
+import { bucket, counted, OFFER_MODELS, PAYMENT_LABEL, payment, reconcile, rollup, shiftMonth, STATUS_LABEL, STATUSES } from "@/lib/affiliate-rules";
 import { todayIso } from "@/lib/leave";
 import { StatCard } from "../../ui";
 import { amount } from "../ui";
@@ -14,20 +14,6 @@ const add = (m: Money, c: string, n: number) => m.set(c, (m.get(c) ?? 0) + n);
 const fmt = (m: Money) => (m.size ? [...m].map(([c, n]) => amount(n, c)).join(" + ") : "—");
 const pct = (n: number | null) => (n == null ? "—" : `${n.toFixed(1)}%`);
 const ALL_STATUSES = [...new Set([...STATUSES.SALES, ...STATUSES.DELIVERY])];
-
-/** Reconciled rows summed by a label and currency: approved revenue, cost, margin; plus what's still open. */
-function rollup(rec: RecRow[], label: (g: RecRow) => string) {
-  const by = new Map<string, { label: string; currency: string; revenue: number; cost: number; open: number }>();
-  for (const g of rec) {
-    const k = `${label(g)}|${g.currency}`;
-    const r = by.get(k) ?? { label: label(g), currency: g.currency, revenue: 0, cost: 0, open: 0 };
-    r.revenue += g.revenue.approved;
-    r.cost += g.cost.approved;
-    r.open += g.revenue.pending + g.revenue.disputed + g.revenue.draft;
-    by.set(k, r);
-  }
-  return [...by.values()].map((r) => ({ ...r, margin: r.revenue - r.cost, pct: r.revenue ? ((r.revenue - r.cost) / r.revenue) * 100 : null }));
-}
 
 export default async function OverviewPage({ searchParams }: PageProps<"/affiliate/overview">) {
   const a = await requireAffiliate();

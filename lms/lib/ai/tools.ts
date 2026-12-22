@@ -8,6 +8,8 @@ import { affiliateAccess, canViewSide } from "../affiliate";
 import { bucket, counted, PAYMENT_LABEL, PAYMENT_STATUSES, payment, SIDES, STATUS_LABEL, STATUSES, type Side, type Status } from "../affiliate-rules";
 import { db } from "../db";
 import { todayIso } from "../leave";
+import { LEVEL_LABEL } from "../client-health";
+import { clientHealth, clientReview, monthlyReport } from "../clients";
 import { explainCampaign, issueHref, publisherScores, visibleIssues } from "../watch";
 import { toIso } from "../leave-days";
 import { ChangeError, type Proposal, proposeNewTask, proposeTaskUpdate } from "../task-changes";
@@ -348,6 +350,84 @@ const explainCampaignTool: Tool = {
   },
 };
 
+// ---------- Clients ----------
+
+const NO_MARGINS = { note: "Only admins, Finance and Leadership can see this, because it includes margins and payments." };
+const nameWords = (s: string) => s.toLowerCase().split(/\s+/).filter((w) => /\w/.test(w));
+const healthLines = (list: Awaited<ReturnType<typeof clientHealth>>["clients"]) =>
+  list.map((c) => ({ client: c.client, level: LEVEL_LABEL[c.level], score_out_of_100: c.score, checks: c.factors.map((f) => ({ check: f.name, score_pct: f.score == null ? null : Math.round(f.score * 100), why: f.reason })) }));
+
+const healthInput = z.object({ search: z.string().max(100) });
+
+const clientHealthTool: Tool = {
+  def: {
+    name: "client_health",
+    description:
+      "Each client's health score out of 100 and level (Healthy, Watch, At risk), with the four checks behind it: reporting, disputes, payments, and revenue and margin. Worst first. " +
+      "Use it for which clients are at risk or need attention, and to explain a client's score. For admins, Finance and Leadership only.",
+    strict: true,
+    input_schema: { type: "object", properties: { search: { type: "string", description: "Client name; empty for all" } }, required: ["search"], additionalProperties: false },
+  },
+  async run(me, input) {
+    const words = nameWords(healthInput.parse(input).search);
+    if (!(await visibleSides(me)).seesMargins) return NO_MARGINS;
+    const { from, to, clients } = await clientHealth(await todayIso());
+    return { validation_months: `${from} to ${to}`, clients: healthLines(clients.filter((c) => words.every((w) => c.client.toLowerCase().includes(w))).slice(0, 40)), link: "/affiliate/clients" };
+  },
+};
+
+const reportInput = z.object({ month: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/) });
+
+const monthlyReportTool: Tool = {
+  def: {
+    name: "monthly_report",
+    description:
+      "The monthly management report for one validation month: approved revenue, cost and margin per currency with the change on the month before, figures by client and publisher, important flags, " +
+      "and, as of today, what is owed to publishers and which clients need attention. Use it to write a management summary of a month. For admins, Finance and Leadership only.",
+    strict: true,
+    input_schema: { type: "object", properties: { month: { type: "string", description: "YYYY-MM" } }, required: ["month"], additionalProperties: false },
+  },
+  async run(me, input) {
+    const { month } = reportInput.parse(input);
+    if (!(await visibleSides(me)).seesMargins) return NO_MARGINS;
+    const r = await monthlyReport(await todayIso(), month);
+    return {
+      ...r,
+      byClient: r.byClient.slice(0, 40),
+      publishers: r.publishers.slice(0, 40),
+      flags: r.flags.slice(0, 20).map((i) => ({ what: i.title, about: i.label, detail: i.detail, link: issueHref(i) })),
+      needAttentionNow: healthLines(r.needAttentionNow.slice(0, 20)),
+      link: `/affiliate/report?month=${month}`,
+    };
+  },
+};
+
+const reviewInput = z.object({ client: z.string().trim().min(2).max(150), months: z.number().int().min(1).max(12) });
+
+const clientReviewTool: Tool = {
+  def: {
+    name: "client_review",
+    description:
+      "One client's own campaign figures over the last 1 to 12 full months, by month and by campaign: submitted and approved conversions, approval rate, confirmed and open amounts, and open validations. " +
+      "It leaves out costs, margins and publishers, so use it for client reviews and anything written to a client. For people who can see Sales records.",
+    strict: true,
+    input_schema: {
+      type: "object",
+      properties: { client: { type: "string", description: "Client name" }, months: { type: "integer", description: "1 to 12; 3 unless asked otherwise" } },
+      required: ["client", "months"],
+      additionalProperties: false,
+    },
+  },
+  async run(me, input) {
+    const q = reviewInput.parse(input);
+    if (!(await visibleSides(me)).sides.includes("SALES")) return { note: "This person can't see Sales (client) records." };
+    const found = await db.advertiser.findMany({ where: { AND: nameWords(q.client).map((w) => ({ name: { contains: w, mode: "insensitive" as const } })) }, take: 6 });
+    const one = found.length === 1 ? found[0] : found.find((c) => c.name.toLowerCase() === q.client.toLowerCase());
+    if (!one) return { note: found.length ? "Several clients match. Ask which one." : "No client matches that name.", examples: found.map((c) => c.name) };
+    return { ...(await clientReview(one.id, await todayIso(), q.months)), link: `/affiliate/clients/${one.id}?months=${q.months}` };
+  },
+};
+
 // ---------- Meeting notes ----------
 
 const searchMeetingsInput = z.object({ query: z.string().trim().min(2).max(200), limit: z.number().int().min(1).max(10) });
@@ -465,6 +545,9 @@ export const TOOLS: Record<string, Tool> = {
   campaign_watch: campaignWatch,
   publisher_scorecard: publisherScorecard,
   explain_campaign: explainCampaignTool,
+  client_health: clientHealthTool,
+  monthly_report: monthlyReportTool,
+  client_review: clientReviewTool,
   search_meetings: searchMeetings,
   propose_new_task: proposeNewTaskTool,
   propose_task_update: proposeTaskUpdateTool,

@@ -175,6 +175,20 @@ export function reconcile(rows: MoneyRow[]): RecRow[] {
   });
 }
 
+/** Reconciled rows summed by a label and currency: approved revenue, cost, margin; plus what's still open. */
+export function rollup(rec: RecRow[], label: (g: RecRow) => string) {
+  const by = new Map<string, { label: string; currency: string; revenue: number; cost: number; open: number }>();
+  for (const g of rec) {
+    const k = `${label(g)}|${g.currency}`;
+    const r = by.get(k) ?? { label: label(g), currency: g.currency, revenue: 0, cost: 0, open: 0 };
+    r.revenue += g.revenue.approved;
+    r.cost += g.cost.approved;
+    r.open += g.revenue.pending + g.revenue.disputed + g.revenue.draft;
+    by.set(k, r);
+  }
+  return [...by.values()].map((r) => ({ ...r, margin: r.revenue - r.cost, pct: r.revenue ? ((r.revenue - r.cost) / r.revenue) * 100 : null }));
+}
+
 // ---------- Uploaded files ----------
 export const MAX_FILE_BYTES = 10 * 1024 * 1024; // keep in sync with serverActions.bodySizeLimit in next.config.ts
 export const FILE_ACCEPT = ".pdf,.csv,.xls,.xlsx";

@@ -5,7 +5,7 @@ import { findIssues, missingClientReports, scorecard, type CheckRow } from "./af
 let id = 0;
 const row = (o: Partial<CheckRow>): CheckRow => {
   const r = { id: ++id, number: `R${id}`, side: "SALES", status: "APPROVED", campaignId: 1, month: "2026-11", geo: "IN", currency: "USD", publisherId: null, platform: null, offerModel: "CPI",
-    totalConversions: 1000, approvedConversions: 1000, amount: 5000, netAmount: 5000, approvedAmount: null, invoiceNumber: null, files: 1, ownerId: 1, revision: 0, client: "Alpha", campaign: "IN", publisher: null, ...o } as CheckRow;
+    totalConversions: 1000, approvedConversions: 1000, amount: 5000, netAmount: 5000, approvedAmount: null, invoiceNumber: null, files: 1, ownerId: 1, revision: 0, clientId: 1, createdOn: "2026-12-05", client: "Alpha", campaign: "IN", publisher: null, ...o } as CheckRow;
   return o.amount != null && o.netAmount == null ? { ...r, netAmount: o.amount } : r;
 };
 const pub = (o: Partial<CheckRow>) => row({ side: "DELIVERY", publisherId: 7, publisher: "Blue", amount: 2000, ...o });

@@ -33,6 +33,10 @@ Open **Ask Advivify** in the portal menu and type a question in plain words.
 - "Which publisher has the lowest approval rate?" (Delivery, admin, Finance and Leadership)
 - It gives a reason only when a remark, note or meeting says so. Otherwise it tells you who could check.
 
+**Client questions**
+- "Which clients are at risk, and why?" / "Write a short management summary for November 2026" (admin, Finance and Leadership)
+- "Draft a review email to Test Client Gamma covering the last 3 months" (Sales too)
+
 **Things to know**
 - It only sees what you can see in the portal. Sales sees Sales records, Delivery sees Delivery records, and only admin, Finance and Leadership see margins.
 - Every figure comes straight from the portal's records. It never adds different currencies together, so USD and INR totals are shown separately.
@@ -49,6 +53,16 @@ Open **Ask Advivify** in the portal menu and type a question in plain words.
 - The same checks appear under **Worth checking** on each validation, drafts included, so you can fix things before submitting.
 - **Publisher scorecard** compares publishers on approval rate, disputes, revisions and cost over 3, 6 or 12 months.
 - For flags to work, enter validations every month, with the same platform and offer model each time.
+
+## Client health, Monthly report and Review pack
+
+- **Client health** (admin, Finance and Leadership) gives each client a score out of 100 from four equal checks: reporting, disputes, payments, and revenue and margin. Open **How it's scored and who sees it** on the page for the exact rules.
+- A low score means **look at the account**. It doesn't say why, and it doesn't score staff, meetings or messages.
+- The bell tells Finance and Leadership when a client drops a level.
+- For the payments check to work, the client's name on Finance invoices must match its name in Clients & publishers.
+- Hide campaigns that have ended (Clients & publishers), or they'll count as missing reports.
+- **Monthly report:** on the 1st, the bell tells Finance and Leadership it's ready. It covers the validation month before last (on 1 January, that's November), because validations for a month come in during the next one. You can pick any month. Figures are live, so save a PDF if you need a fixed copy.
+- **Review pack** (Sales too, from Clients & publishers) shows a client only their own figures: no costs, margins or publishers. Check it, then use Print / Save PDF.
 
 ## Meeting notes
 
