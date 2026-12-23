@@ -222,11 +222,15 @@ export const IMPORT_COLUMNS: Record<Side, Col[]> = {
 };
 export const MAX_IMPORT_ROWS = 1000;
 
-const MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
+export const MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
 const pad = (n: number | string) => String(n).padStart(2, "0");
+/** Excel stores dates as days since 1899-12-30: "46327" → "2026-11-01". */
+export const isoFromSerial = (v: string) => new Date(Date.UTC(1899, 11, 30 + Math.floor(Number(v)))).toISOString().slice(0, 10);
+const SERIAL = /^[3-6]\d{4}(\.\d+)?$/;
 /** "2026-11", "2026-11-01", "11/2026", "Nov-26", "November 2026", "01/11/2026" → "2026-11"; else the input unchanged. */
 export function normMonth(v: string) {
   const s = v.trim();
+  if (SERIAL.test(s)) return isoFromSerial(s).slice(0, 7);
   let m = s.match(/^(\d{4})[-/.](\d{1,2})(?:[-/.]\d{1,2})?$/);
   if (m) return `${m[1]}-${pad(m[2])}`;
   m = s.match(/^(?:\d{1,2}[-/.])?(\d{1,2})[-/.](\d{4})$/);
@@ -239,20 +243,21 @@ export function normMonth(v: string) {
 /** "2026-11-05", "05/11/2026", "05-11-2026", "05.11.2026" (day first) → "2026-11-05"; else unchanged. */
 export function normDate(v: string) {
   const s = v.trim();
+  if (SERIAL.test(s)) return isoFromSerial(s);
   const m = s.match(/^(\d{1,2})[-/.](\d{1,2})[-/.](\d{4})$/);
   return m ? `${m[3]}-${pad(m[2])}-${pad(m[1])}` : s.replace(/^(\d{4})-(\d{1,2})-(\d{1,2})$/, (_, y, mo, d) => `${y}-${pad(mo)}-${pad(d)}`);
 }
 /** "1,234.50", " $5 000 " → "1234.50", "5000". */
 export const normNumber = (v: string) => v.replace(/[\s,$€£₹]/g, "");
 
-const key = (h: string) => h.toLowerCase().replace(/\(.*?\)|\*/g, "").replace(/[^a-z]/g, "");
+export const headerKey = (h: string) => h.toLowerCase().replace(/\(.*?\)|\*/g, "").replace(/[^a-z]/g, "");
 
 /** Spreadsheet rows (header first) → one object of raw values per line, keyed by form field. */
 export function readSheet(side: Side, rows: string[][]): { error: string } | { lines: { line: number; values: Record<string, string> }[] } {
   if (!rows.length) return { error: "The file is empty." };
   const cols = IMPORT_COLUMNS[side];
-  const at = rows[0].map(key);
-  const index = new Map(cols.map((col) => [col.field, at.indexOf(key(col.header))]));
+  const at = rows[0].map(headerKey);
+  const index = new Map(cols.map((col) => [col.field, at.indexOf(headerKey(col.header))]));
   const missing = cols.filter((col) => col.required && index.get(col.field)! < 0).map((col) => col.header);
   if (missing.length) return { error: `The header row is missing: ${missing.join(", ")}. Download the ${side === "SALES" ? "Sales" : "Delivery"} template and keep its first row.` };
   if (rows.length - 1 > MAX_IMPORT_ROWS) return { error: `Up to ${MAX_IMPORT_ROWS} rows per file. Split it into smaller files.` };

@@ -1,6 +1,6 @@
 "use server";
 
-import { Prisma } from "@prisma/client";
+import { Prisma, type OfferModel, type Platform } from "@prisma/client";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
@@ -9,9 +9,11 @@ import { actorFor, affiliateAccess, canManageDirectory, canViewSide, nextValidat
 import { allowedMoves, canEditRecord, CURRENCIES, fileType, MAX_FILE_BYTES, readSheet, NEEDS_NOTE, needsRevision, REVISABLE, REVISION_TO, SIDES, STATUS_LABEL, type Side, type Status } from "@/lib/affiliate-rules";
 import { requireUser } from "@/lib/auth";
 import { db } from "@/lib/db";
-import { parseCsv } from "@/lib/csv";
+import { parseCsv, toCsv } from "@/lib/csv";
 import { fromIso, todayIso } from "@/lib/leave";
 import { notifyImport, notifyStatus } from "@/lib/notifications";
+import { FROM_SHEET, fromOfferName, fromTeamSheet, isAwaiting, isTeamSheet, nameKey, similar, tabMonth } from "@/lib/team-sheet";
+import { openXlsx } from "@/lib/xlsx";
 import type { FormState } from "../admin/actions";
 
 const isUnique = (e: unknown) => e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2002";
@@ -232,109 +234,200 @@ export async function addFile(id: number, _: FormState, form: FormData): Promise
 
 // ---------- Bulk upload ----------
 
-export type ImportRow = { line: number; what: string; month: string; geo: string; approved: string; net: string; error?: string };
-export type ImportState = { error?: string; ok?: string; csv?: string; rows?: ImportRow[]; done?: { count: number; importId: string } } | null;
+export type ImportRow = { line: number; what: string; month: string; geo: string; approved: string; net: string; error?: string; note?: string; skip?: boolean };
+export type ImportState = { error?: string; ok?: string; csv?: string; sheet?: boolean; rows?: ImportRow[]; done?: { count: number; importId: string } } | null;
 
 const fmt = (n: number, c: string) => `${n.toLocaleString("en-IN", { maximumFractionDigits: 2 })} ${c}`;
+
+/** The upload as template CSV. Reads CSV and Excel, and the Sales team's own daily sheet (the tab for `month`). */
+async function uploadedCsv(side: Side, file: File, month: string): Promise<{ error: string } | { csv: string; sheet: boolean }> {
+  if (file.size > MAX_FILE_BYTES) return { error: "The file is larger than 10 MB. Split it into smaller files." };
+  let rows: string[][];
+  if (/\.xlsx$/i.test(file.name)) {
+    const book = openXlsx(Buffer.from(await file.arrayBuffer()));
+    if (!book?.tabs.length) return { error: "This Excel file couldn't be read. Save it again as .xlsx and retry." };
+    const tab = side === "SALES" ? book.tabs.find((t) => tabMonth(t) === Number(month.slice(5))) : undefined;
+    rows = book.rows(tab ?? book.tabs[0]);
+    if (!tab && side === "SALES" && isTeamSheet(rows) && tabMonth(book.tabs[0])) return { error: `This file has no tab for ${month}. Its tabs are: ${book.tabs.join(", ")}.` };
+    if (tab && !isTeamSheet(rows)) rows = book.rows(book.tabs[0]);
+  } else if (/\.(csv|txt)$/i.test(file.name)) {
+    const csv = await file.text();
+    rows = parseCsv(csv);
+    if (!(side === "SALES" && isTeamSheet(rows))) return { csv, sheet: false };
+  } else return { error: "Upload an Excel (.xlsx) or CSV file." };
+  if (side !== "SALES" || !isTeamSheet(rows)) return { csv: toCsv(rows.filter((r) => r.length)), sheet: false };
+  if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) return { error: "Pick the month to read from the sheet." };
+  const read = fromTeamSheet(rows, month);
+  return "error" in read ? read : { csv: toCsv(read.rows), sheet: true };
+}
 
 /**
  * Bulk upload in two steps, both through this action: "check" parses the file (or the corrected
  * text) and returns a preview with every problem; "import" re-checks and saves only if nothing is wrong.
+ * The Sales team's daily sheet is uploaded again as it fills up, so for it: clients and campaigns that
+ * don't exist yet are added, and records already saved are updated while still drafts, else left alone.
  */
 export async function importValidations(side: Side, _: ImportState, form: FormData): Promise<ImportState> {
   const a = await access();
   if (!(actorFor(a, side).team || a.admin)) return { error: `Only the ${SIDES[side].team} team can upload these.` };
   const file = form.get("file");
   let csv = String(form.get("csv") ?? "");
+  let sheet = side === "SALES" && form.get("sheet") === "1";
   if (file instanceof File && file.size > 0) {
-    if (file.size > 2 * 1024 * 1024) return { error: "The file is larger than 2 MB. Split it into smaller files." };
-    if (!/\.(csv|txt)$/i.test(file.name)) return { error: "Upload the template saved as CSV (File → Save As → CSV UTF-8). Excel .xlsx files can't be read yet." };
-    csv = await file.text();
+    const read = await uploadedCsv(side, file, String(form.get("month") ?? ""));
+    if ("error" in read) return read;
+    ({ csv, sheet } = read);
   }
-  if (!csv.trim()) return { error: "Choose the filled-in template." };
-  const sheet = readSheet(side, parseCsv(csv));
-  if ("error" in sheet) return { error: sheet.error, csv };
+  if (!csv.trim()) return { error: "Choose the filled-in file." };
+  const parsedRows = readSheet(side, parseCsv(csv));
+  if ("error" in parsedRows) return { error: parsedRows.error, csv, sheet };
 
   const [advertisers, campaigns, publishers, today] = await Promise.all([
     db.advertiser.findMany(), db.campaign.findMany(), db.publisher.findMany(), todayIso(),
   ]);
   const low = (x: string) => x.trim().toLowerCase();
-  const advByName = new Map(advertisers.map((x) => [low(x.name), x]));
+  const named = <T extends { name: string }>(list: T[], name: string) => list.find((x) => low(x.name) === low(name)) ?? (sheet && name ? list.find((x) => nameKey(x.name) === nameKey(name)) : undefined);
   const pubByName = new Map(publishers.flatMap((x) => [[low(x.name), x], ...(x.code ? [[low(x.code), x] as const] : [])]));
+  let newId = 0; // clients and campaigns to add get negative ids until they're saved
 
-  const rows: (ImportRow & { data?: Extract<Built, { data: unknown }>["data"] })[] = [];
-  for (const { line, values: v } of sheet.lines) {
-    const adv = advByName.get(low(v.client));
-    const camp = adv && campaigns.find((c) => c.advertiserId === adv.id && low(c.name) === low(v.campaign));
-    const pub = side === "DELIVERY" ? pubByName.get(low(v.publisher)) : undefined;
+  type Data = Extract<Built, { data: unknown }>["data"];
+  const rows: (ImportRow & { data?: Data; update?: { id: number; before: unknown; data: Partial<Data> } })[] = [];
+  for (const { line, values: v } of parsedRows.lines) {
+    const notes: string[] = [];
     const what = [v.client, v.campaign, side === "DELIVERY" ? v.publisher : ""].filter(Boolean).join(" · ");
     const row: (typeof rows)[number] = { line, what, month: v.month, geo: v.geo, approved: v.approvedConversions, net: "" };
     rows.push(row);
+    let adv = named(advertisers, v.client);
+    if (!adv && sheet && v.client) {
+      if (v.client.length > 150) { row.error = "The client name is too long."; continue; }
+      const like = advertisers.find((x) => similar(x.name, v.client));
+      notes.push(like ? `New client. Did you mean ${like.name}?` : "New client.");
+      advertisers.push((adv = { id: --newId, name: v.client, active: true, createdAt: new Date() }));
+    }
+    let camp = adv && named(campaigns.filter((c) => c.advertiserId === adv!.id), v.campaign);
+    if (adv && !camp && sheet && v.campaign) {
+      if (v.campaign.length > 150) { row.error = "The campaign name is too long."; continue; }
+      if (adv.id > 0) notes.push("New campaign.");
+      const known = fromOfferName(v.campaign);
+      camp = { id: --newId, advertiserId: adv.id, name: v.campaign, active: true, createdAt: new Date(), geo: known.geo || null, platform: (known.platform || null) as Platform | null, offerModel: (known.offerModel || null) as OfferModel | null };
+      campaigns.push(camp);
+    }
+    const pub = side === "DELIVERY" ? pubByName.get(low(v.publisher)) : undefined;
     if (!adv) { row.error = v.client ? `Client "${v.client}" isn't in Clients & publishers.` : "Client is missing."; continue; }
     if (!camp) { row.error = v.campaign ? `${adv.name} has no campaign called "${v.campaign}".` : "Campaign is missing."; continue; }
     if (side === "DELIVERY" && !pub) { row.error = v.publisher ? `Publisher "${v.publisher}" isn't in Clients & publishers.` : "Publisher is missing."; continue; }
     if (v.platform && !["ANDROID", "IOS", "WEB"].includes(v.platform)) { row.error = "Platform must be Android, iOS, Web or blank."; continue; }
     if (v.offerModel && !["CPI", "CPA", "CPS", "CPL", "CPR"].includes(v.offerModel)) { row.error = "Offer model must be CPI, CPA, CPS, CPL or CPR."; continue; }
     if (v.currency && !(CURRENCIES as readonly string[]).includes(v.currency)) { row.error = `Currency must be one of ${CURRENCIES.join(", ")}.`; continue; }
-    const parsed = Input.safeParse({ ...v, campaignId: camp.id, publisherId: pub?.id });
+    // The daily sheet has no GEO or offer model column.
+    if (sheet) { v.geo ||= camp.geo ?? "NOT SET"; v.offerModel ||= camp.offerModel ?? "CPA"; }
+    const parsed = Input.safeParse({ ...v, campaignId: camp.id > 0 ? camp.id : 1, publisherId: pub?.id });
     if (!parsed.success) { row.error = parsed.error.issues[0].message.replace("Pick the validation month.", "Month must look like 2026-11."); continue; }
     const built = build(side, parsed.data, today, camp, !!pub);
     if ("error" in built) { row.error = built.error; continue; }
     row.data = built.data;
     row.geo = built.data.geo;
     row.net = fmt(built.data.netAmount, built.data.currency);
+    if (sheet && isAwaiting(built.data.remarks)) notes.push("Client approval missing: uses Conv, stays a draft.");
+    if (notes.length) row.note = notes.join(" ");
   }
 
   // Duplicates: same campaign, month, GEO, currency (and publisher), within the file or already saved.
+  // The daily sheet has no GEO, so there a record is matched without it (someone may have filled it in).
   const dupKey = (d: { campaignId: number; month: string; geo: string; currency: string; publisherId?: number | null }) =>
-    `${d.campaignId}|${d.month}|${d.geo}|${d.currency}|${d.publisherId ?? ""}`;
+    `${d.campaignId}|${d.month}|${sheet ? "" : d.geo}|${d.currency}|${d.publisherId ?? ""}`;
   const ok = rows.filter((r) => r.data);
   const existing = ok.length
     ? await db.validation.findMany({
         where: { side, campaignId: { in: [...new Set(ok.map((r) => r.data!.campaignId))] }, month: { in: [...new Set(ok.map((r) => r.data!.month))] } },
-        select: { number: true, campaignId: true, month: true, geo: true, currency: true, publisherId: true },
       })
     : [];
-  const saved = new Map(existing.map((e) => [dupKey(e), e.number]));
+  const saved = Map.groupBy(existing, dupKey);
   const seen = new Map<string, number>();
   for (const r of ok) {
-    const k = dupKey(r.data!);
-    if (seen.has(k)) r.error = `Duplicate of line ${seen.get(k)} (same campaign, month, GEO, currency${side === "DELIVERY" ? " and publisher" : ""}).`;
-    else if (saved.has(k)) r.error = `Already saved as ${saved.get(k)}. Edit that record instead.`;
+    const d = r.data!, k = dupKey(d), had = saved.get(k);
+    if (seen.has(k)) r.error = `Duplicate of line ${seen.get(k)} (same campaign, month${sheet ? "" : ", GEO"}, currency${side === "DELIVERY" ? " and publisher" : ""}).${sheet ? " Add the figures together in one line." : ""}`;
+    else if (had && !sheet) r.error = `Already saved as ${had[0].number}. Edit that record instead.`;
+    else if (had) {
+      const e = had[0];
+      const same = e.totalConversions === d.totalConversions && e.approvedConversions === d.approvedConversions && Number(e.amount) === d.amount;
+      if (had.length > 1) { r.skip = true; r.note = `Left alone: saved as ${had.map((x) => x.number).join(", ")}. Update those by hand.`; }
+      else if (same && (e.status !== "DRAFT" || isAwaiting(e.remarks) === isAwaiting(d.remarks))) { r.skip = true; r.note = `No change (${e.number}).`; }
+      else if (e.status !== "DRAFT") { r.skip = true; r.note = `Left alone: ${e.number} is ${STATUS_LABEL[e.status].toLowerCase()} with ${e.approvedConversions} approved. Change it there.`; }
+      else if (d.amount < Number(e.deduction)) r.error = `${e.number} has a deduction larger than the new amount. Change it there.`;
+      else {
+        // Only the figures: GEO, platform, offer model, deduction and typed-in remarks stay as they are.
+        const net = Math.round((d.amount - Number(e.deduction)) * 100) / 100;
+        const ours = !e.remarks || isAwaiting(e.remarks) || e.remarks.startsWith(FROM_SHEET);
+        r.update = { id: e.id, before: e, data: { totalConversions: d.totalConversions, approvedConversions: d.approvedConversions, rejectedConversions: d.rejectedConversions, amount: d.amount, netAmount: net, ...(ours && { remarks: d.remarks }) } };
+        r.geo = e.geo;
+        r.net = fmt(net, d.currency);
+        r.note = [`Updates draft ${e.number}.`, r.note].filter(Boolean).join(" ");
+      }
+    }
     seen.set(k, seen.get(k) ?? r.line);
   }
 
-  const preview: ImportRow[] = rows.map(({ line, what, month, geo, approved, net, error }) => ({ line, what, month, geo, approved, net, error }));
+  const preview: ImportRow[] = rows.map(({ line, what, month, geo, approved, net, error, note, skip }) => ({ line, what, month, geo, approved, net, error, note, skip }));
   const bad = rows.filter((r) => r.error).length;
-  if (form.get("intent") !== "import" || bad)
-    return { csv, rows: preview, ...(form.get("intent") === "import" && bad && { error: `Nothing imported: fix the ${bad} row${bad === 1 ? "" : "s"} marked below.` }) };
+  const todo = rows.filter((r) => !r.skip);
+  if (form.get("intent") !== "import" || bad || !todo.length)
+    return { csv, sheet, rows: preview, ...(form.get("intent") === "import" && bad && { error: `Nothing imported: fix the ${bad} row${bad === 1 ? "" : "s"} marked below.` }) };
 
   // Save everything in one go, numbered in sequence, each tagged with the upload ID.
   const submit = form.get("submit") === "on";
   const stamp = new Date().toISOString().replace(/\D/g, "").slice(0, 14);
   const importId = `IMP-${stamp}-${a.user.employeeId}`;
+  const RACED = "RACED";
+  let submitted = 0;
   for (let attempt = 0; ; attempt++) {
     try {
       const first = await nextValidationNumber(side, today);
       const prefix = first.slice(0, -4);
-      const start = Number(first.slice(-4));
+      let next = Number(first.slice(-4));
+      submitted = 0;
       await db.$transaction(async (tx) => {
-        for (const [i, r] of rows.entries()) {
-          const number = prefix + String(start + i).padStart(4, "0");
-          const v = await tx.validation.create({
-            data: { ...r.data!, side, number, importId, createdById: a.user.id, ...(submit && { status: "SUBMITTED", submittedAt: new Date() }) },
-          });
-          await writeAudit(tx, { actorId: a.user.id, action: "IMPORT", entityType: "VALIDATION", entityId: v.id, after: { number, status: v.status, ...r.data }, metadata: { importId, line: r.line } });
+        const ids = new Map<number, number>(); // temporary id → saved id
+        const used = new Set(todo.map((r) => r.data!.campaignId));
+        for (const c of campaigns.filter((c) => c.id < 0 && used.has(c.id))) {
+          if (c.advertiserId < 0 && !ids.has(c.advertiserId)) {
+            const name = advertisers.find((x) => x.id === c.advertiserId)!.name;
+            const row = await tx.advertiser.create({ data: { name } });
+            ids.set(c.advertiserId, row.id);
+            await writeAudit(tx, { actorId: a.user.id, action: "CREATE", entityType: "ADVERTISER", entityId: row.id, after: { name }, metadata: { importId } });
+          }
+          const data = { advertiserId: ids.get(c.advertiserId) ?? c.advertiserId, name: c.name, geo: c.geo, platform: c.platform, offerModel: c.offerModel };
+          const row = await tx.campaign.create({ data });
+          ids.set(c.id, row.id);
+          await writeAudit(tx, { actorId: a.user.id, action: "CREATE", entityType: "CAMPAIGN", entityId: row.id, after: data, metadata: { importId } });
+        }
+        for (const r of todo) {
+          const send = submit && !(sheet && isAwaiting(r.data!.remarks)) && { status: "SUBMITTED" as const, submittedAt: new Date() };
+          if (send) submitted++;
+          if (r.update) {
+            const data = { ...r.update.data, ...send, importId };
+            const { count } = await tx.validation.updateMany({ where: { id: r.update.id, status: "DRAFT" }, data });
+            if (!count) throw new Error(RACED);
+            await writeAudit(tx, { actorId: a.user.id, action: "UPDATE", entityType: "VALIDATION", entityId: r.update.id, before: r.update.before, after: data, metadata: { importId, line: r.line } });
+            continue;
+          }
+          const data = { ...r.data!, campaignId: ids.get(r.data!.campaignId) ?? r.data!.campaignId };
+          const number = prefix + String(next++).padStart(4, "0");
+          const v = await tx.validation.create({ data: { ...data, side, number, importId, createdById: a.user.id, ...send } });
+          await writeAudit(tx, { actorId: a.user.id, action: "IMPORT", entityType: "VALIDATION", entityId: v.id, after: { number, status: v.status, ...data }, metadata: { importId, line: r.line } });
         }
       }, { timeout: 120_000 });
       break;
     } catch (e) {
+      if (e instanceof Error && e.message === RACED) return { csv, sheet, rows: preview, error: "Nothing imported: a draft changed while you were uploading. Check again." };
       if (!isUnique(e) || attempt >= 3) throw e;
     }
   }
-  await notifyImport(side, rows.length, importId, by(a), submit);
+  await notifyImport(side, submitted, importId, by(a), submitted > 0);
   revalidatePath(`/affiliate/${SIDES[side].slug}`);
-  return { done: { count: rows.length, importId }, ok: `Imported ${rows.length} record${rows.length === 1 ? "" : "s"}${submit ? " and submitted them for review" : " as drafts"}.` };
+  const updated = todo.filter((r) => r.update).length, added = todo.length - updated, drafts = todo.length - submitted;
+  const done = [added && `Imported ${added} record${added === 1 ? "" : "s"}`, updated && `${added ? "updated" : "Updated"} ${updated} draft${updated === 1 ? "" : "s"}`].filter(Boolean).join(" and ");
+  return { done: { count: todo.length, importId }, ok: `${done}. ${submitted ? `${submitted} submitted for review${drafts ? `, ${drafts} kept as drafts` : ""}.` : "Saved as drafts."}` };
 }
 
 // ---------- Directory: advertisers, campaigns, publishers ----------
