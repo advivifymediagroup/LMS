@@ -32,7 +32,7 @@ export function growthIdeas(all: CheckRow[], today: string): Idea[] {
   const rows = all.filter((r) => r.side === "SALES" && r.status !== "DRAFT" && r.month <= to);
   const disputed = new Set(rows.filter((r) => r.status === "DISPUTED").map((r) => r.clientId));
   const recent = rows.filter((r) => r.month >= from);
-  const markets = [...Map.groupBy(recent, (r) => `${r.clientId}|${r.offerModel}|${r.geo}`).values()].filter(good);
+  const markets = [...Map.groupBy(recent.filter((r) => r.geo !== "NOT SET"), (r) => `${r.clientId}|${r.offerModel}|${r.geo}`).values()].filter(good);
   const ideas: Idea[] = [];
   for (const mine of Map.groupBy(rows.filter((r) => !disputed.has(r.clientId)), (r) => r.clientId).values()) {
     const { clientId, client } = mine[0];
