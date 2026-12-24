@@ -17,7 +17,15 @@ export function TaskFields({ teams, task, defaultTeam, defaultAssignee, canAssig
   defaultAssignee?: number;
   canAssignOthers: boolean;
 }) {
-  const [teamId, setTeamId] = useState(String(task?.departmentId ?? defaultTeam ?? ""));
+  const savedTeam = String(task?.departmentId ?? defaultTeam ?? "");
+  const [teamId, setTeamId] = useState(savedTeam);
+  // React resets the form after every save. A `value` select would then show the first team, so the
+  // team is a defaultValue like the other fields, and the extra fields follow it back on reset.
+  const followReset = (el: HTMLSelectElement) => {
+    const form = el.form, back = () => setTeamId(savedTeam);
+    form?.addEventListener("reset", back);
+    return () => form?.removeEventListener("reset", back);
+  };
   const extra = TASK_FIELDS[teams.find((t) => String(t.id) === teamId)?.name ?? ""] ?? [];
   const values = (task?.fields ?? {}) as Record<string, string>;
   return (
@@ -33,7 +41,7 @@ export function TaskFields({ teams, task, defaultTeam, defaultAssignee, canAssig
       <div className="grid gap-3 sm:grid-cols-2">
         <div>
           <label className="label" htmlFor="departmentId">Team</label>
-          <select className="input" id="departmentId" name="departmentId" required value={teamId} onChange={(e) => setTeamId(e.target.value)}>
+          <select className="input" id="departmentId" name="departmentId" required ref={followReset} defaultValue={savedTeam} onChange={(e) => setTeamId(e.target.value)}>
             <option value="" disabled>Choose…</option>
             {teams.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
           </select>
