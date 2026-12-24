@@ -8,7 +8,7 @@ import { toIso } from "@/lib/leave-days";
 import { ActionForm } from "../../../action-form";
 import { addFile, moveValidation, saveValidation } from "../../actions";
 import { MoveForm } from "../../move-form";
-import { amount, ValidationForm, ValidationStatus } from "../../ui";
+import { amount, SheetTable, ValidationForm, ValidationStatus } from "../../ui";
 
 const PLATFORM_LABEL = Object.fromEntries(PLATFORMS) as Record<string, string>;
 const when = (d: Date) => d.toLocaleString("en-IN", { day: "numeric", month: "short", year: "numeric", hour: "numeric", minute: "2-digit" });
@@ -30,11 +30,12 @@ export default async function ValidationPage({ params }: PageProps<"/affiliate/[
   const canUpload = actor.admin || actor.team || actor.finance;
   const delivery = side === "DELIVERY";
 
-  const [history, campaigns, publishers, today] = await Promise.all([
+  const [history, campaigns, publishers, today, sheetRows] = await Promise.all([
     db.auditLog.findMany({ where: { entityType: "VALIDATION", entityId: String(v.id) }, include: { actor: true }, orderBy: { createdAt: "desc" } }),
     editable ? db.campaign.findMany({ where: { OR: [{ active: true, advertiser: { active: true } }, { id: v.campaignId }] }, include: { advertiser: true }, orderBy: [{ advertiser: { name: "asc" } }, { name: "asc" }] }) : [],
     editable && delivery ? db.publisher.findMany({ where: { OR: [{ active: true }, { id: v.publisherId ?? -1 }] }, orderBy: { name: "asc" } }) : [],
     todayIso(),
+    delivery ? [] : db.salesRow.findMany({ where: { validationId: v.id }, orderBy: [{ line: "asc" }, { id: "asc" }] }),
   ]);
 
   const facts: [string, React.ReactNode][] = [
@@ -86,6 +87,14 @@ export default async function ValidationPage({ params }: PageProps<"/affiliate/[
           {v.remarks && <p className="rounded-[10px] bg-[#fcfbf9] p-3 text-sm whitespace-pre-wrap">{v.remarks}</p>}
         </div>
 
+        {sheetRows.length > 0 && (
+          <section className="space-y-2">
+            <h2 className="card-title">Daily sheet rows ({sheetRows.length})</h2>
+            <SheetTable rows={sheetRows} />
+            {editable && sheetRows.length > 1 && <p className="text-xs text-gray-500">To change these, update the daily sheet and upload it again.</p>}
+          </section>
+        )}
+
         {moves.length > 0 && (
           <section className="card space-y-2">
             <h2 className="card-title">Next step</h2>
@@ -99,7 +108,7 @@ export default async function ValidationPage({ params }: PageProps<"/affiliate/[
           <>
             <h2 className="card-title">{revising ? "Revise figures" : "Edit figures"}</h2>
             {a.admin && !actor.team && <p className="text-sm text-gray-600">You&apos;re editing as admin. Every change is recorded in the history.</p>}
-            <ValidationForm side={side} action={saveValidation.bind(null, side, v.id)} campaigns={campaigns} publishers={publishers} v={v} month={today.slice(0, 7)}
+            <ValidationForm side={side} action={saveValidation.bind(null, side, v.id)} campaigns={campaigns} publishers={publishers} v={v} sheetRows={sheetRows} month={today.slice(0, 7)}
               revision={!revising ? undefined : REVISABLE[side].includes(v.status)
                 ? `This record is ${STATUS_LABEL[v.status].toLowerCase()}. Saving moves it to ${STATUS_LABEL[REVISION_TO[side]].toLowerCase()} for review again.`
                 : `Payment is under way, so the status stays ${STATUS_LABEL[v.status].toLowerCase()}.`} />

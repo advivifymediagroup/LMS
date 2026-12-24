@@ -210,6 +210,7 @@ export const IMPORT_COLUMNS: Record<Side, Col[]> = {
     c("Total conversions", "totalConversions", "1200", true), c("Approved conversions", "approvedConversions", "1150", true),
     c("Rejected conversions", "rejectedConversions", "50"), c("Approved amount", "amount", "5750", true), c("Deduction", "deduction", "0"),
     c("Currency", "currency", "USD", true), c("Remarks", "remarks", ""),
+    c("Sheet rows", "sheetRows", ""), // links a record to its daily sheet rows; left out of the template
   ],
   DELIVERY: [
     c("Month", "month", "2026-11", true), c("Client", "client", "Acme Ads", true), c("Campaign", "campaign", "Acme Summer CPI", true),

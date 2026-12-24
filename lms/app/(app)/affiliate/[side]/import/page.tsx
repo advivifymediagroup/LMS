@@ -12,7 +12,7 @@ export default async function ImportPage({ params }: PageProps<"/affiliate/[side
   const a = await requireAffiliate(side);
   const base = `/affiliate/${SIDES[side].slug}`;
   if (!(actorFor(a, side).team || a.admin)) redirect(base);
-  const cols = IMPORT_COLUMNS[side];
+  const cols = IMPORT_COLUMNS[side].filter((c) => c.field !== "sheetRows");
   const sales = side === "SALES";
 
   return (
@@ -23,10 +23,11 @@ export default async function ImportPage({ params }: PageProps<"/affiliate/[side
         <div className="card space-y-1.5 text-sm">
           <p><b>Using the Sales daily sheet?</b> Upload the Excel file as it is and pick the month. No template needed.</p>
           <ul className="list-disc space-y-1 pl-5 text-gray-600">
-            <li>Rows for the same client and offer are added into one validation. Rows with no conversions are left out.</li>
+            <li>Every row is kept with all its columns under <b>Daily sheet</b>, including rows with no conversions yet.</li>
+            <li>Rows with conversions for the same client and offer are added into one validation, and linked to it.</li>
             <li>Amount = approved conversions × ADV PO. Where the approved number is blank, Conv is used and the record stays a draft.</li>
             <li>GEO comes from the offer name when it says one (otherwise NOT SET), and the offer model is CPA unless the name or campaign says otherwise.</li>
-            <li>Upload it again whenever it changes: drafts are updated, and submitted or approved records are left alone.</li>
+            <li>Upload it again whenever it changes: that month&apos;s daily sheet rows are replaced, drafts are updated, and submitted or approved records are left alone.</li>
           </ul>
         </div>
       )}

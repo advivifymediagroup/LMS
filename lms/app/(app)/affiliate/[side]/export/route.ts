@@ -1,16 +1,30 @@
 import { notFound } from "next/navigation";
-import { listFilter, requireAffiliate } from "@/lib/affiliate";
+import { listFilter, requireAffiliate, sheetFilter } from "@/lib/affiliate";
 import { PAYMENT_LABEL, payment, SIDES, STATUS_LABEL, sideFromSlug } from "@/lib/affiliate-rules";
 import { toCsv } from "@/lib/csv";
 import { db } from "@/lib/db";
 import { toIso } from "@/lib/leave-days";
+import { SHEET_FIELDS, sheetNumber } from "@/lib/team-sheet";
 
-/** Every field of the filtered validations, for Excel. */
+const download = (csv: string, name: string) => new Response("\uFEFF" + csv, {
+  headers: { "Content-Type": "text/csv; charset=utf-8", "Content-Disposition": `attachment; filename="${name}.csv"` },
+});
+
+/** Every field of the filtered validations (or daily sheet rows), for Excel. */
 export async function GET(req: Request, { params }: RouteContext<"/affiliate/[side]/export">) {
   const side = sideFromSlug((await params).side);
   if (!side) notFound();
   await requireAffiliate(side);
-  const { month, where } = listFilter(side, Object.fromEntries(new URL(req.url).searchParams));
+  const query = Object.fromEntries(new URL(req.url).searchParams);
+  if (side === "SALES" && query.view === "sheet") {
+    const { month, where } = await sheetFilter(query);
+    const rows = await db.salesRow.findMany({ where, include: { validation: true }, orderBy: [{ line: "asc" }, { id: "asc" }] });
+    return download(toCsv([
+      [...SHEET_FIELDS.map(([, label]) => label), "Validation", "Validation status"],
+      ...rows.map((r) => [...SHEET_FIELDS.map(([f]) => sheetNumber(r[f]) ?? r[f]), r.validation?.number ?? "", r.validation ? STATUS_LABEL[r.validation.status] : ""]),
+    ]), `sales-daily-sheet-${month}`);
+  }
+  const { month, where } = listFilter(side, query);
   const rows = await db.validation.findMany({
     where, include: { campaign: { include: { advertiser: true } }, publisher: true, createdBy: true }, orderBy: [{ month: "desc" }, { number: "asc" }],
   });
@@ -31,7 +45,5 @@ export async function GET(req: Request, { params }: RouteContext<"/affiliate/[si
       r.revision, r.importId ?? "", r.createdBy.name, r.createdAt.toISOString().slice(0, 10), r.remarks ?? "",
     ]),
   ]);
-  return new Response("﻿" + csv, {
-    headers: { "Content-Type": "text/csv; charset=utf-8", "Content-Disposition": `attachment; filename="${SIDES[side].slug}-validations${month ? `-${month}` : ""}.csv"` },
-  });
+  return download(csv, `${SIDES[side].slug}-validations${month ? `-${month}` : ""}`);
 }

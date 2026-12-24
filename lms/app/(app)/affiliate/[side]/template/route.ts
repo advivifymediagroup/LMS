@@ -8,7 +8,7 @@ export async function GET(_: Request, { params }: RouteContext<"/affiliate/[side
   const side = sideFromSlug((await params).side);
   if (!side) notFound();
   await requireAffiliate(side);
-  const cols = IMPORT_COLUMNS[side];
+  const cols = IMPORT_COLUMNS[side].filter((c) => c.field !== "sheetRows");
   const csv = "﻿" + toCsv([cols.map((c) => c.header), cols.map((c) => c.example)]);
   return new Response(csv, {
     headers: { "Content-Type": "text/csv; charset=utf-8", "Content-Disposition": `attachment; filename="${SIDES[side].slug}-validations-template.csv"` },

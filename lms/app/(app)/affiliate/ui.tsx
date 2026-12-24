@@ -1,6 +1,8 @@
-import type { Advertiser, Campaign, Publisher, Validation } from "@prisma/client";
+import type { Advertiser, Campaign, Publisher, SalesRow, Validation } from "@prisma/client";
+import Link from "next/link";
 import { toIso } from "@/lib/leave-days";
 import { CURRENCIES, FILE_ACCEPT, OFFER_MODELS, PLATFORMS, STATUS_LABEL, type Side, type Status } from "@/lib/affiliate-rules";
+import { SHEET_FIELDS, SHEET_NUMBERS, SHEET_TEXT_MAX, TYPED_FIELDS } from "@/lib/team-sheet";
 import type { FormState } from "../admin/actions";
 import { ActionForm } from "../action-form";
 
@@ -27,14 +29,42 @@ export function totals(rows: { netAmount: { toString(): string }; currency: stri
   return by.size ? [...by].map(([c, n]) => amount(n, c)).join(" + ") : "—";
 }
 
+type SheetViewRow = SalesRow & { validation?: Pick<Validation, "id" | "number" | "status"> | null };
+
+/** The daily sheet's own columns, in its order. With `validations`, the record each row was added into. */
+export function SheetTable({ rows, validations, empty }: { rows: SheetViewRow[]; validations?: boolean; empty?: string }) {
+  return (
+    <div className="max-h-[70vh] overflow-auto rounded-[14px] border border-gray-200 bg-white">
+      <table className="table min-w-max">
+        <thead className="sticky top-0 z-10 bg-white">
+          <tr>{validations && <th>Validation</th>}{SHEET_FIELDS.map(([f, label]) => <th key={f} className={`whitespace-nowrap ${SHEET_NUMBERS.includes(f) ? "text-right" : ""}`}>{label}</th>)}</tr>
+        </thead>
+        <tbody>
+          {rows.map((r) => (
+            <tr key={r.id} className="hover:bg-[#fcfbf9]">
+              {validations && <td className="whitespace-nowrap">{r.validation ? <><Link className="link font-mono text-[12.5px]" href={`/affiliate/sales/${r.validation.id}`}>{r.validation.number}</Link> <ValidationStatus s={r.validation.status} /></> : <span className="text-xs text-gray-500">No conversions</span>}</td>}
+              {SHEET_FIELDS.map(([f]) => (
+                <td key={f} title={r[f].length > 28 ? r[f] : undefined} className={`max-w-[220px] truncate text-[13px] whitespace-nowrap ${SHEET_NUMBERS.includes(f) ? "text-right font-mono" : f === "date" ? "font-mono" : ""}`}>{r[f]}</td>
+              ))}
+            </tr>
+          ))}
+          {!rows.length && <tr><td colSpan={SHEET_FIELDS.length + 1} className="py-8 text-sm text-gray-500">{empty}</td></tr>}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
 type CampaignOption = Campaign & { advertiser: Advertiser };
 
-export function ValidationForm({ side, action, campaigns, publishers, v, month, revision }: {
+export function ValidationForm({ side, action, campaigns, publishers, v, sheetRows = [], month, revision }: {
   side: Side;
   action: (s: FormState, f: FormData) => Promise<FormState>;
   campaigns: CampaignOption[];
   publishers: Publisher[];
   v?: Validation;
+  /** SALES: the daily sheet rows behind this record. */
+  sheetRows?: SalesRow[];
   month: string;
   /** Set when saving counts as a revision of an approved record: what happens after. */
   revision?: string;
@@ -118,6 +148,19 @@ export function ValidationForm({ side, action, campaigns, publishers, v, month, 
           <legend className="eyebrow pb-1">Publisher invoice (if any)</legend>
           <div><label className="label" htmlFor="invoiceNumber">Invoice number</label><input className="input font-mono" id="invoiceNumber" name="invoiceNumber" maxLength={60} defaultValue={v?.invoiceNumber ?? ""} /></div>
           <div><label className="label" htmlFor="invoiceDate">Invoice date</label><input className="input" id="invoiceDate" name="invoiceDate" type="date" defaultValue={v?.invoiceDate ? toIso(v.invoiceDate) : ""} /></div>
+        </fieldset>
+      )}
+
+      {!delivery && sheetRows.length <= 1 && (
+        <fieldset className="grid gap-3 border-t border-[#f0ece6] pt-3 sm:grid-cols-3">
+          <legend className="eyebrow pb-1">Daily sheet details (optional)</legend>
+          {SHEET_FIELDS.filter(([f]) => TYPED_FIELDS.includes(f)).map(([f, label]) => (
+            <div key={f}>
+              <label className="label" htmlFor={`sheet_${f}`}>{label}</label>
+              <input className="input" id={`sheet_${f}`} name={`sheet_${f}`} type={f === "date" && /^(\d{4}-\d\d-\d\d)?$/.test(sheetRows[0]?.date ?? "") ? "date" : "text"} maxLength={SHEET_TEXT_MAX} defaultValue={sheetRows[0]?.[f] ?? ""} />
+            </div>
+          ))}
+          <p className="text-xs text-gray-500 sm:col-span-3">ADV revenue, pub revenue, profit and expected revenue are worked out from these when you save. Uploading the daily sheet for this month replaces them.</p>
         </fieldset>
       )}
 
