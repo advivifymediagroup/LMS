@@ -18,7 +18,7 @@ export function ImportForm({ action, base, thisMonth }: { action: (s: ImportStat
       <div className="card space-y-2">
         <p className="success">{state.ok}</p>
         <p className="text-sm">Upload ID <span className="font-mono">{state.done.importId}</span>. It&apos;s shown on each record and in its history.</p>
-        <div className="flex gap-2"><Link className="btn btn-accent btn-sm" href={base}>See the records</Link><a className="btn btn-sm" href={`${base}/import`}>Upload another file</a></div>
+        <div className="flex gap-2"><Link className="btn btn-accent btn-sm" href={base}>See the records</Link>{state.done.month && <Link className="btn btn-sm" href={`${base}?view=sheet&month=${state.done.month}`}>See the daily sheet</Link>}<a className="btn btn-sm" href={`${base}/import`}>Upload another file</a></div>
       </div>
     );
 
@@ -36,7 +36,7 @@ export function ImportForm({ action, base, thisMonth }: { action: (s: ImportStat
           <p className="mt-1 text-xs text-gray-500">Picks the tab. The template has its own Month column, so this is ignored for it.</p>
         </div>
       )}
-      {state?.sheet && <input type="hidden" name="sheet" value="1" />}
+      {state?.sheet && <input type="hidden" name="sheet" value={state.sheet} />}
       {state?.csv != null && (
         <div>
           <label className="label" htmlFor="csv">Or fix the rows here</label>
@@ -44,11 +44,12 @@ export function ImportForm({ action, base, thisMonth }: { action: (s: ImportStat
         </div>
       )}
 
+      {state?.sheetNote && <p className="text-sm">{state.sheetNote}</p>}
       {rows.length > 0 && (
         <>
           <p className="text-sm">
             <b>{todo - bad}</b> of {rows.length} rows are ready{rows.length > todo ? `, ${rows.length - todo} need nothing` : ""}.{" "}
-            {bad ? <span className="font-semibold text-red-700">{bad} need fixing; nothing is saved until every row is right.</span> : todo ? "Check them, then import." : "Everything here is already saved."}
+            {bad ? <span className="font-semibold text-red-700">{bad} need fixing; nothing is saved until every row is right.</span> : todo ? "Check them, then import." : "These validations are already saved."}
           </p>
           <div className="max-h-[420px] overflow-auto rounded-[10px] border border-gray-200">
             <table className="table min-w-[760px]">
@@ -73,10 +74,10 @@ export function ImportForm({ action, base, thisMonth }: { action: (s: ImportStat
 
       <div className="flex flex-wrap items-center gap-3">
         <SubmitButton name="intent" value="check" className={`btn btn-sm ${todo && !bad ? "" : "btn-accent"}`} pendingText="Checking…">{rows.length ? "Check again" : "Check file"}</SubmitButton>
-        {todo > 0 && !bad && (
+        {(todo > 0 || state?.sheet) && !bad && (
           <>
-            <SubmitButton name="intent" value="import" className="btn btn-accent btn-sm" pendingText="Importing…">Import {todo} record{todo === 1 ? "" : "s"}</SubmitButton>
-            <label className="flex items-center gap-1.5 text-sm"><input type="checkbox" name="submit" /> Submit them for review straight away (otherwise saved as drafts{state?.sheet ? "; rows without client approval always stay drafts" : ""})</label>
+            <SubmitButton name="intent" value="import" className="btn btn-accent btn-sm" pendingText="Importing…">{todo ? `Import ${todo} record${todo === 1 ? "" : "s"}` : "Save the daily sheet"}</SubmitButton>
+            {todo > 0 && <label className="flex items-center gap-1.5 text-sm"><input type="checkbox" name="submit" /> Submit them for review straight away (otherwise saved as drafts{state?.sheet ? "; rows without client approval always stay drafts" : ""})</label>}
           </>
         )}
       </div>

@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { deflateRawSync } from "node:zlib";
 import { normMonth, readSheet } from "./affiliate-rules.ts";
-import { fromOfferName, fromTeamSheet, isAwaiting, isTeamSheet, similar, tabMonth } from "./team-sheet.ts";
+import { allSheetRows, fromOfferName, fromTeamSheet, isAwaiting, isTeamSheet, sheetTotals, similar, tabMonth, withMoney } from "./team-sheet.ts";
 import { openXlsx } from "./xlsx.ts";
 
 const HEAD = ["DATE", "AM", "Adv", "Pub", "Offer Name", "expt conv", "Conv", "Approved by ADV", "ADV PO", "PUB PO", "Currency(usd)", "ADV Revenue", "approved revenue"];
@@ -35,6 +35,23 @@ test("daily sheet: zero approved counts as zero; odd payouts use the sheet's rev
   assert.match(row("40", "pending", "1", "40").remarks, /sheet says: pending/);
   assert.ok("error" in fromTeamSheet([HEAD, ["46296", "", "Z", "", "X", "", "1", "", "1", "", "", "1", ""]], "2027-10"));
   assert.ok("error" in fromTeamSheet([HEAD], "2026-10"));
+});
+
+test("daily sheet: every row and column is kept, whatever the month calls it", () => {
+  const head = ["Date", "Created By", "Entity", "Tracker", "AF_PRT", "Offfer ID", "Name", "Tracker", "Adv", "Pub", "  Traffic By", "Status", "Expected REV", "approved conv", "Conv", "ADV PO", "PUB PO", "Currency(usd)", "Adv Revenue", "ADV Revenue", "Pub Revenue", "Expected R", "Profit", "expected po", "approved revenuw"];
+  const rows = [head,
+    ["46296", "Raisa", "Advivify", "MMP", "prt:x", "abc_int", "Saily", "Adjust", "Zorka", "P1", "Ragni", "Mail sent", "50", "pending", "4", "34", "15", "USD", "1", "136", "60", "1700", "76", "0", "#VALUE!"],
+    ["", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "999"], // the sheet's own total line
+    ["", "", "", "", "", "", "Never ran", "", "", "P2", "", "Not live"]];
+  const [a, b, ...rest] = allSheetRows(rows);
+  assert.equal(rest.length, 0);
+  assert.deepEqual(a, { line: 2, date: "2026-10-01", am: "Raisa", entity: "Advivify", tracker: "MMP", afPrt: "prt:x", offerId: "abc_int", offer: "Saily", trackingTool: "Adjust", client: "Zorka", publisher: "P1", trafficBy: "Ragni", sheetStatus: "Mail sent", expectedConv: "50", approvedConv: "pending", conv: "4", advPo: "34", pubPo: "15", currency: "USD", advRevenue: "136", pubRevenue: "60", profit: "76", expectedRevenue: "1700", approvedRevenue: "", approvedPubRevenue: "" });
+  assert.deepEqual([b.line, b.sheetStatus], [4, "Not live"]);
+  assert.deepEqual(sheetTotals([a, b], "profit"), [{ currency: "USD", netAmount: 76 }]);
+  const typed = withMoney({ ...a, conv: "10", pubPo: "TR 60, HU 40" });
+  assert.deepEqual([typed.advRevenue, typed.pubRevenue, typed.profit, typed.expectedRevenue], ["340", "", "", "1700"]);
+  const month = fromTeamSheet([head, rows[3]], "2026-10");
+  assert.ok("rows" in month && month.rows.length === 1); // rows but no conversions yet: nothing to validate, not an error
 });
 
 test("daily sheet: tab names, offer names and misspelt clients", () => {

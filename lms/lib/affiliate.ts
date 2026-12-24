@@ -5,6 +5,7 @@ import { requireUser } from "./auth";
 import { db } from "./db";
 import { FINANCE_TEAM } from "./finance";
 import { todayIso } from "./leave";
+import { SHEET_FIELDS } from "./team-sheet";
 
 export type AffiliateAccess = {
   user: User;
@@ -85,6 +86,20 @@ export function listFilter(side: Side, q: Query) {
     }),
   };
   return { month, status, search, where };
+}
+
+/** The daily sheet's filters: one month (the latest uploaded by default), a search over every column, and rows with conversions only. */
+export async function sheetFilter(q: Query) {
+  const month = /^\d{4}-\d{2}$/.test(param(q, "month")) ? param(q, "month")
+    : (await db.salesRow.findFirst({ orderBy: { month: "desc" }, select: { month: true } }))?.month ?? (await todayIso()).slice(0, 7);
+  const search = param(q, "q"), converted = param(q, "conv") === "1";
+  const where: Prisma.SalesRowWhereInput = {
+    month,
+    ...(converted && { validationId: { not: null } }),
+    // Every word must be somewhere in the row: "ragni pending".
+    ...(search && { AND: search.split(/\s+/).slice(0, 8).map((w) => ({ OR: SHEET_FIELDS.map(([f]) => ({ [f]: { contains: w, mode: "insensitive" as const } })) })) }),
+  };
+  return { month, search, converted, where };
 }
 
 /** Overview filters (TRD section 7). `filters` is everything except the period, for the trend. */

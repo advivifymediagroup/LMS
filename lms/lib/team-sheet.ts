@@ -47,11 +47,68 @@ export const FROM_SHEET = "From the daily sheet";
 export const AWAITING = "Awaiting client approval";
 export const isAwaiting = (remarks: string | null | undefined) => (remarks ?? "").startsWith(AWAITING);
 
-/** One month's tab → rows for the Sales upload, header first. Rows with no conversions are left out. */
+/** Every column of the daily sheet: field, label, and the header names used for it over the months (best first). */
+export const SHEET_FIELDS = [
+  ["date", "Date", /^date$/], ["am", "AM", FIELDS.am], ["entity", "Entity", /^entity$/], ["tracker", "Tracker", /^tracker$/], ["afPrt", "AF_PRT", /^afprt$/],
+  ["offerId", "Offer ID", /^of+erid$/], ["offer", "Offer name", FIELDS.offer], ["trackingTool", "Tracker (tool)", /^tracker$/], ["client", "Adv", FIELDS.client], ["publisher", "Pub", /^pub$/],
+  ["trafficBy", "Traffic by", /^trafficby$/], ["sheetStatus", "Status", /^status$/], ["expectedConv", "Expected conv.", /^(expected|expe?c?te?d?conv|expectedrev)$/],
+  ["approvedConv", "Approved conv.", FIELDS.approved], ["conv", "Conv.", FIELDS.conv], ["advPo", "ADV PO", FIELDS.po], ["pubPo", "PUB PO", /^pubpo$/], ["currency", "Currency", FIELDS.currency],
+  ["advRevenue", "ADV revenue", /^advrevenue$/], ["pubRevenue", "Pub revenue", /^pubrevenue$/], ["profit", "Profit", /^profit$/],
+  ["expectedRevenue", "Expected revenue", /^expected(r|rv)$/, /^expectedpo$/], ["approvedRevenue", "Approved revenue", /^(approvedrevenu[ew]|approvedamount|approvedadvrev|confirmadvrevenue)$/],
+  ["approvedPubRevenue", "Approved pub revenue", /^approvedpubrev$/],
+] as const satisfies readonly (readonly [string, string, ...RegExp[]])[];
+export type SheetField = (typeof SHEET_FIELDS)[number][0];
+export type SheetRow = Record<SheetField, string>;
+export const SHEET_TEXT_MAX = 300;
+export const SHEET_NUMBERS: readonly string[] = ["expectedConv", "approvedConv", "conv", "advPo", "pubPo", "advRevenue", "pubRevenue", "profit", "expectedRevenue", "approvedRevenue", "approvedPubRevenue"];
+
+/** A sheet value as a number, or null for blanks and text such as "pending" or "TR 60, HU 40". */
+export const sheetNumber = (s: string) => { const v = normNumber(s); return v !== "" && Number.isFinite(Number(v)) ? Number(v) : null; };
+const cents = (n: number) => String(Math.round(n * 100) / 100);
+
+/** Every row of the tab that names a client or an offer, with all its columns; `line` is its row number in Excel. */
+export function allSheetRows(rows: string[][]): (SheetRow & { line: number })[] {
+  const at = rows[0].map(headerKey);
+  // "Tracker" appears twice, the tool second; of two "ADV Revenue" columns the last is the filled one.
+  const cols = SHEET_FIELDS.map(([f, , ...res]) => [f, f === "trackingTool" || f === "advRevenue" ? at.findLastIndex((h) => res[0].test(h)) : res.map((re) => at.findIndex((h) => re.test(h))).find((i) => i >= 0) ?? -1] as const);
+  return rows.slice(1).flatMap((r, i) => {
+    const row = Object.fromEntries(cols.map(([f, c]) => {
+      let v = (c < 0 ? "" : r[c] ?? "").replace(/\s+/g, " ").trim().slice(0, SHEET_TEXT_MAX);
+      if (/^#(REF|VALUE|N\/A|DIV\/0|NAME|NUM|NULL)[!?]?$/.test(v)) v = ""; // Excel errors
+      if (f === "date" && /^\d{5}(\.\d+)?$/.test(v)) v = isoFromSerial(v);
+      return [f, v];
+    })) as SheetRow;
+    return row.client || row.offer ? [{ ...row, line: i + 2 }] : [];
+  });
+}
+
+/** Works out the money columns of a row typed in the portal, the way the sheet's formulas do. */
+export function withMoney(r: SheetRow): SheetRow {
+  const [conv, expected, adv, pub] = [r.conv, r.expectedConv, r.advPo, r.pubPo].map(sheetNumber);
+  const times = (a: number | null, b: number | null) => (a === null || b === null ? null : a * b);
+  const advRev = times(conv, adv), pubRev = times(conv, pub), exp = times(expected, adv);
+  const out = (n: number | null) => (n === null ? "" : cents(n));
+  return { ...r, advRevenue: out(advRev), pubRevenue: out(pubRev), profit: out(advRev === null || pubRev === null ? null : advRev - pubRev), expectedRevenue: out(exp) };
+}
+
+/** The columns typed in on a Sales validation; the rest come from the record itself or are worked out. */
+export const TYPED_FIELDS: readonly SheetField[] = ["date", "am", "entity", "tracker", "afPrt", "offerId", "trackingTool", "publisher", "trafficBy", "sheetStatus", "expectedConv", "advPo", "pubPo"];
+
+/** Totals of a money column per currency, for rows where it is a number. */
+export function sheetTotals(rows: SheetRow[], field: SheetField) {
+  const by = new Map<string, number>();
+  for (const r of rows) { const n = sheetNumber(r[field]), c = /^[A-Z]{3}$/.test(r.currency.toUpperCase()) ? r.currency.toUpperCase() : "USD"; if (n) by.set(c, (by.get(c) ?? 0) + n); }
+  return [...by].map(([currency, netAmount]) => ({ currency, netAmount }));
+}
+
+/**
+ * One month's tab → rows for the Sales upload, header first. Rows with no conversions are left out,
+ * so before the month's first conversion there is only the header.
+ */
 export function fromTeamSheet(rows: string[][], month: string): { error: string } | { rows: string[][] } {
   const c = columns(rows[0]);
   const cell = (r: string[], f: string) => (c[f] < 0 ? "" : (r[c[f]] ?? "").replace(/\s+/g, " ").trim());
-  const num = (s: string) => { const v = normNumber(s); return v !== "" && Number.isFinite(Number(v)) ? Number(v) : null; };
+  const num = sheetNumber;
 
   // The tab names carry no year, so check it against the dates.
   const years = rows.slice(1).map((r) => (/^\d{5}$/.test(cell(r, "date")) ? isoFromSerial(cell(r, "date")) : cell(r, "date")).match(/20\d\d/)?.[0]).filter((y) => y !== undefined);
@@ -76,7 +133,7 @@ export function fromTeamSheet(rows: string[][], month: string): { error: string 
     if (cell(r, "am")) g.ams.add(cell(r, "am"));
     g.lines.push(i + 2);
   });
-  if (!groups.size) return { error: "This tab has no rows with conversions yet." };
+  if (!groups.size && !allSheetRows(rows).length) return { error: "This tab has no rows yet." };
 
   const out = [...groups.values()].map((g) => {
     const v: Record<string, string> = {
@@ -87,6 +144,7 @@ export function fromTeamSheet(rows: string[][], month: string): { error: string 
         `${FROM_SHEET}, row${g.lines.length === 1 ? "" : "s"} ${g.lines.slice(0, 30).join(", ")}${g.lines.length > 30 ? "…" : ""}.`,
         g.ams.size ? `AM: ${[...g.ams].join(", ")}.` : "",
       ].filter(Boolean).join(" "),
+      sheetRows: g.lines.join(" "),
     };
     return IMPORT_COLUMNS.SALES.map((col) => v[col.field] ?? "");
   });

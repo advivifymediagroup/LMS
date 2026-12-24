@@ -12,7 +12,7 @@ import { db } from "@/lib/db";
 import { parseCsv, toCsv } from "@/lib/csv";
 import { fromIso, todayIso } from "@/lib/leave";
 import { notifyImport, notifyStatus } from "@/lib/notifications";
-import { FROM_SHEET, fromOfferName, fromTeamSheet, isAwaiting, isTeamSheet, nameKey, similar, tabMonth } from "@/lib/team-sheet";
+import { allSheetRows, FROM_SHEET, fromOfferName, fromTeamSheet, isAwaiting, isTeamSheet, nameKey, SHEET_FIELDS, SHEET_TEXT_MAX, similar, tabMonth, TYPED_FIELDS, withMoney, type SheetRow } from "@/lib/team-sheet";
 import { openXlsx } from "@/lib/xlsx";
 import type { FormState } from "../admin/actions";
 
@@ -93,6 +93,23 @@ async function readFile(form: FormData): Promise<{ fileName: string; contentType
   return { fileName, contentType, size: data.length, data };
 }
 
+/** Saves the daily sheet columns typed on a Sales validation, as its one sheet row. Records with several rows keep theirs. */
+async function saveSheetRow(tx: Prisma.TransactionClient, id: number, form: FormData) {
+  if (!form.has("sheet_am")) return;
+  const v = await tx.validation.findUniqueOrThrow({ where: { id }, include: { campaign: { include: { advertiser: true } }, sheetRows: true } });
+  if (v.sheetRows.length > 1) return;
+  const typed = Object.fromEntries(TYPED_FIELDS.map((f) => [f, String(form.get(`sheet_${f}`) ?? "").replace(/\s+/g, " ").trim().slice(0, SHEET_TEXT_MAX)]));
+  if (!v.sheetRows.length && !Object.values(typed).some(Boolean)) return;
+  const was = v.sheetRows[0], waiting = isAwaiting(v.remarks); // the approved figures are only Conv until the client confirms
+  const row = withMoney({
+    ...(typed as SheetRow), client: v.campaign.advertiser.name, offer: v.campaign.name, currency: v.currency,
+    conv: String(v.totalConversions), approvedPubRevenue: was?.approvedPubRevenue ?? "",
+    approvedConv: waiting ? was?.approvedConv ?? "" : String(v.approvedConversions), approvedRevenue: waiting ? was?.approvedRevenue ?? "" : String(v.amount),
+  });
+  if (was) await tx.salesRow.update({ where: { id: was.id }, data: { ...row, month: v.month } });
+  else await tx.salesRow.create({ data: { ...row, month: v.month, validationId: id } });
+}
+
 export async function saveValidation(side: Side, id: number | null, _: FormState, form: FormData): Promise<FormState> {
   const a = await access();
   const actor = actorFor(a, side);
@@ -130,6 +147,7 @@ export async function saveValidation(side: Side, id: number | null, _: FormState
       const { count } = await tx.validation.updateMany({ where: { id, status: before!.status }, data: { ...data, ...revision } });
       if (!count) return false;
       if (file) await tx.validationFile.create({ data: { ...file, validationId: id, uploadedById: a.user.id } });
+      if (side === "SALES") await saveSheetRow(tx, id, form);
       const metadata = { ...(file && { file: file.fileName }), ...(revising && { note: reason }) };
       await writeAudit(tx, {
         actorId: a.user.id, action: revising ? "REVISION" : "UPDATE", entityType: "VALIDATION", entityId: id,
@@ -147,6 +165,7 @@ export async function saveValidation(side: Side, id: number | null, _: FormState
         savedId = await db.$transaction(async (tx) => {
           const v = await tx.validation.create({ data: { ...data, side, number, createdById: a.user.id } });
           if (file) await tx.validationFile.create({ data: { ...file, validationId: v.id, uploadedById: a.user.id } });
+          if (side === "SALES") await saveSheetRow(tx, v.id, form);
           await writeAudit(tx, { actorId: a.user.id, action: "CREATE", entityType: "VALIDATION", entityId: v.id, after: { number, ...data }, metadata: file ? { file: file.fileName } : undefined });
           return v.id;
         });
@@ -235,12 +254,21 @@ export async function addFile(id: number, _: FormState, form: FormData): Promise
 // ---------- Bulk upload ----------
 
 export type ImportRow = { line: number; what: string; month: string; geo: string; approved: string; net: string; error?: string; note?: string; skip?: boolean };
-export type ImportState = { error?: string; ok?: string; csv?: string; sheet?: boolean; rows?: ImportRow[]; done?: { count: number; importId: string } } | null;
+export type ImportState = { error?: string; ok?: string; csv?: string; sheet?: string; sheetNote?: string; rows?: ImportRow[]; done?: { count: number; importId: string; month?: string } } | null;
 
 const fmt = (n: number, c: string) => `${n.toLocaleString("en-IN", { maximumFractionDigits: 2 })} ${c}`;
 
+// The daily sheet's rows travel through the preview as JSON: each is its line number, then the SHEET_FIELDS values.
+const SheetData = z.object({
+  month: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/),
+  rows: z.array(z.tuple([z.number().int().min(1).max(100_000)], z.string().max(SHEET_TEXT_MAX)).refine((r) => r.length === SHEET_FIELDS.length + 1)).min(1).max(20_000),
+});
+function readSheetData(json: string) {
+  try { return SheetData.safeParse(JSON.parse(json)).data ?? null; } catch { return null; }
+}
+
 /** The upload as template CSV. Reads CSV and Excel, and the Sales team's own daily sheet (the tab for `month`). */
-async function uploadedCsv(side: Side, file: File, month: string): Promise<{ error: string } | { csv: string; sheet: boolean }> {
+async function uploadedCsv(side: Side, file: File, month: string): Promise<{ error: string } | { csv: string; sheet: string }> {
   if (file.size > MAX_FILE_BYTES) return { error: "The file is larger than 10 MB. Split it into smaller files." };
   let rows: string[][];
   if (/\.xlsx$/i.test(file.name)) {
@@ -253,12 +281,13 @@ async function uploadedCsv(side: Side, file: File, month: string): Promise<{ err
   } else if (/\.(csv|txt)$/i.test(file.name)) {
     const csv = await file.text();
     rows = parseCsv(csv);
-    if (!(side === "SALES" && isTeamSheet(rows))) return { csv, sheet: false };
+    if (!(side === "SALES" && isTeamSheet(rows))) return { csv, sheet: "" };
   } else return { error: "Upload an Excel (.xlsx) or CSV file." };
-  if (side !== "SALES" || !isTeamSheet(rows)) return { csv: toCsv(rows.filter((r) => r.length)), sheet: false };
+  if (side !== "SALES" || !isTeamSheet(rows)) return { csv: toCsv(rows.filter((r) => r.length)), sheet: "" };
   if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) return { error: "Pick the month to read from the sheet." };
   const read = fromTeamSheet(rows, month);
-  return "error" in read ? read : { csv: toCsv(read.rows), sheet: true };
+  if ("error" in read) return read;
+  return { csv: toCsv(read.rows), sheet: JSON.stringify({ month, rows: allSheetRows(rows).map((r) => [r.line, ...SHEET_FIELDS.map(([f]) => r[f])]) }) };
 }
 
 /**
@@ -266,20 +295,24 @@ async function uploadedCsv(side: Side, file: File, month: string): Promise<{ err
  * text) and returns a preview with every problem; "import" re-checks and saves only if nothing is wrong.
  * The Sales team's daily sheet is uploaded again as it fills up, so for it: clients and campaigns that
  * don't exist yet are added, and records already saved are updated while still drafts, else left alone.
+ * Every row of that month's sheet is also kept as it is (SalesRow), replacing the month's earlier ones.
  */
 export async function importValidations(side: Side, _: ImportState, form: FormData): Promise<ImportState> {
   const a = await access();
   if (!(actorFor(a, side).team || a.admin)) return { error: `Only the ${SIDES[side].team} team can upload these.` };
   const file = form.get("file");
   let csv = String(form.get("csv") ?? "");
-  let sheet = side === "SALES" && form.get("sheet") === "1";
+  let sheet = side === "SALES" ? String(form.get("sheet") ?? "") : "";
   if (file instanceof File && file.size > 0) {
     const read = await uploadedCsv(side, file, String(form.get("month") ?? ""));
     if ("error" in read) return read;
     ({ csv, sheet } = read);
   }
   if (!csv.trim()) return { error: "Choose the filled-in file." };
-  const parsedRows = readSheet(side, parseCsv(csv));
+  const daily = sheet ? readSheetData(sheet) : null;
+  if (sheet && !daily) return { error: "The daily sheet couldn't be read. Upload the file again." };
+  const csvRows = parseCsv(csv);
+  const parsedRows = daily && csvRows.length === 1 ? { lines: [] } : readSheet(side, csvRows); // no conversions yet this month
   if ("error" in parsedRows) return { error: parsedRows.error, csv, sheet };
 
   const [advertisers, campaigns, publishers, today] = await Promise.all([
@@ -291,11 +324,11 @@ export async function importValidations(side: Side, _: ImportState, form: FormDa
   let newId = 0; // clients and campaigns to add get negative ids until they're saved
 
   type Data = Extract<Built, { data: unknown }>["data"];
-  const rows: (ImportRow & { data?: Data; update?: { id: number; before: unknown; data: Partial<Data> } })[] = [];
+  const rows: (ImportRow & { sheetRows: string; data?: Data; validationId?: number; update?: { id: number; before: unknown; data: Partial<Data> } })[] = [];
   for (const { line, values: v } of parsedRows.lines) {
     const notes: string[] = [];
     const what = [v.client, v.campaign, side === "DELIVERY" ? v.publisher : ""].filter(Boolean).join(" · ");
-    const row: (typeof rows)[number] = { line, what, month: v.month, geo: v.geo, approved: v.approvedConversions, net: "" };
+    const row: (typeof rows)[number] = { line, what, month: v.month, geo: v.geo, approved: v.approvedConversions, net: "", sheetRows: v.sheetRows ?? "" };
     rows.push(row);
     let adv = named(advertisers, v.client);
     if (!adv && sheet && v.client) {
@@ -350,6 +383,7 @@ export async function importValidations(side: Side, _: ImportState, form: FormDa
     else if (had && !sheet) r.error = `Already saved as ${had[0].number}. Edit that record instead.`;
     else if (had) {
       const e = had[0];
+      r.validationId = e.id;
       const same = e.totalConversions === d.totalConversions && e.approvedConversions === d.approvedConversions && Number(e.amount) === d.amount;
       if (had.length > 1) { r.skip = true; r.note = `Left alone: saved as ${had.map((x) => x.number).join(", ")}. Update those by hand.`; }
       else if (same && (e.status !== "DRAFT" || isAwaiting(e.remarks) === isAwaiting(d.remarks))) { r.skip = true; r.note = `No change (${e.number}).`; }
@@ -371,8 +405,11 @@ export async function importValidations(side: Side, _: ImportState, form: FormDa
   const preview: ImportRow[] = rows.map(({ line, what, month, geo, approved, net, error, note, skip }) => ({ line, what, month, geo, approved, net, error, note, skip }));
   const bad = rows.filter((r) => r.error).length;
   const todo = rows.filter((r) => !r.skip);
-  if (form.get("intent") !== "import" || bad || !todo.length)
-    return { csv, sheet, rows: preview, ...(form.get("intent") === "import" && bad && { error: `Nothing imported: fix the ${bad} row${bad === 1 ? "" : "s"} marked below.` }) };
+  const month = daily?.month ?? "";
+  const replaced = daily ? await db.salesRow.count({ where: { month, importId: { not: null } } }) : 0;
+  const sheetNote = daily ? `${daily.rows.length} rows of the ${month} daily sheet will be kept with all their columns${replaced ? `, replacing the ${replaced} there now` : ""}.` : undefined;
+  if (form.get("intent") !== "import" || bad || !(todo.length || daily))
+    return { csv, sheet, sheetNote, rows: preview, ...(form.get("intent") === "import" && bad && { error: `Nothing imported: fix the ${bad} row${bad === 1 ? "" : "s"} marked below.` }) };
 
   // Save everything in one go, numbered in sequence, each tagged with the upload ID.
   const submit = form.get("submit") === "on";
@@ -405,6 +442,7 @@ export async function importValidations(side: Side, _: ImportState, form: FormDa
           const send = submit && !(sheet && isAwaiting(r.data!.remarks)) && { status: "SUBMITTED" as const, submittedAt: new Date() };
           if (send) submitted++;
           if (r.update) {
+            r.validationId = r.update.id;
             const data = { ...r.update.data, ...send, importId };
             const { count } = await tx.validation.updateMany({ where: { id: r.update.id, status: "DRAFT" }, data });
             if (!count) throw new Error(RACED);
@@ -414,12 +452,22 @@ export async function importValidations(side: Side, _: ImportState, form: FormDa
           const data = { ...r.data!, campaignId: ids.get(r.data!.campaignId) ?? r.data!.campaignId };
           const number = prefix + String(next++).padStart(4, "0");
           const v = await tx.validation.create({ data: { ...data, side, number, importId, createdById: a.user.id, ...send } });
+          r.validationId = v.id;
           await writeAudit(tx, { actorId: a.user.id, action: "IMPORT", entityType: "VALIDATION", entityId: v.id, after: { number, status: v.status, ...data }, metadata: { importId, line: r.line } });
+        }
+        if (daily) {
+          const linked = new Map(rows.flatMap((r) => (r.validationId ? r.sheetRows.split(/\D+/).filter(Boolean).map((l) => [Number(l), r.validationId!] as const) : [])));
+          // The sheet wins over rows typed in the portal for the same records.
+          await tx.salesRow.deleteMany({ where: { OR: [{ month, importId: { not: null } }, { validationId: { in: [...new Set(linked.values())] } }] } });
+          await tx.salesRow.createMany({
+            data: daily.rows.map(([line, ...values]) => ({ ...(Object.fromEntries(SHEET_FIELDS.map(([f], i) => [f, values[i]])) as SheetRow), month, line, importId, validationId: linked.get(line) ?? null })),
+          });
+          await writeAudit(tx, { actorId: a.user.id, action: "IMPORT", entityType: "SALES_SHEET", entityId: month, after: { rows: daily.rows.length }, metadata: { importId, replaced } });
         }
       }, { timeout: 120_000 });
       break;
     } catch (e) {
-      if (e instanceof Error && e.message === RACED) return { csv, sheet, rows: preview, error: "Nothing imported: a draft changed while you were uploading. Check again." };
+      if (e instanceof Error && e.message === RACED) return { csv, sheet, sheetNote, rows: preview, error: "Nothing imported: a draft changed while you were uploading. Check again." };
       if (!isUnique(e) || attempt >= 3) throw e;
     }
   }
@@ -427,7 +475,8 @@ export async function importValidations(side: Side, _: ImportState, form: FormDa
   revalidatePath(`/affiliate/${SIDES[side].slug}`);
   const updated = todo.filter((r) => r.update).length, added = todo.length - updated, drafts = todo.length - submitted;
   const done = [added && `Imported ${added} record${added === 1 ? "" : "s"}`, updated && `${added ? "updated" : "Updated"} ${updated} draft${updated === 1 ? "" : "s"}`].filter(Boolean).join(" and ");
-  return { done: { count: todo.length, importId }, ok: `${done}. ${submitted ? `${submitted} submitted for review${drafts ? `, ${drafts} kept as drafts` : ""}.` : "Saved as drafts."}` };
+  if (!todo.length) return { done: { count: 0, importId, month }, ok: `Daily sheet for ${month} saved: ${daily!.rows.length} rows. No validations needed a change.` };
+  return { done: { count: todo.length, importId, month }, ok: `${daily ? `Daily sheet for ${month} saved: ${daily.rows.length} rows. ` : ""}${done}. ${submitted ? `${submitted} submitted for review${drafts ? `, ${drafts} kept as drafts` : ""}.` : "Saved as drafts."}` };
 }
 
 // ---------- Directory: advertisers, campaigns, publishers ----------

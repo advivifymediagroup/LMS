@@ -459,11 +459,50 @@ model Validation {
   createdAt           DateTime         @default(now())
   updatedAt           DateTime         @updatedAt
   files               ValidationFile[]
+  sheetRows           SalesRow[]
 
   @@index([side, month])
   @@index([campaignId, month])
   @@index([side, status])
   @@index([importId])
+}
+
+// One row of the Sales team's daily sheet, every column as written there (see SHEET_FIELDS in lib/team-sheet.ts).
+// Rows with conversions point to the validation they were added up into.
+model SalesRow {
+  id                 Int         @id @default(autoincrement())
+  month              String // YYYY-MM
+  line               Int         @default(0) // row number in the sheet; 0 = typed in the portal
+  importId           String? // null = typed in the portal
+  validationId       Int?
+  validation         Validation? @relation(fields: [validationId], references: [id], onDelete: SetNull)
+  date               String      @default("")
+  am                 String      @default("")
+  entity             String      @default("")
+  tracker            String      @default("")
+  afPrt              String      @default("")
+  offerId            String      @default("")
+  offer              String      @default("")
+  trackingTool       String      @default("")
+  client             String      @default("")
+  publisher          String      @default("")
+  trafficBy          String      @default("")
+  sheetStatus        String      @default("")
+  expectedConv       String      @default("")
+  approvedConv       String      @default("")
+  conv               String      @default("")
+  advPo              String      @default("")
+  pubPo              String      @default("")
+  currency           String      @default("")
+  advRevenue         String      @default("")
+  pubRevenue         String      @default("")
+  profit             String      @default("")
+  expectedRevenue    String      @default("")
+  approvedRevenue    String      @default("")
+  approvedPubRevenue String      @default("")
+
+  @@index([month])
+  @@index([validationId])
 }
 
 // Every upload is kept; files are never replaced. Stored in the DB like policy PDFs.
