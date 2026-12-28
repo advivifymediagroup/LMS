@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { countLeaveDays, firstCreditMonth, monthRange, nextAnniversary, proRatedQuota, weekdayBefore, type DayCountOptions } from "./leave-days.ts";
+import { countLeaveDays, firstCreditMonth, monthRange, nextAnniversary, proRatedQuota, startOfDay, weekdayBefore, type DayCountOptions } from "./leave-days.ts";
 
 // 2026-11-02 is a Monday.
 const base: DayCountOptions = { workingDays: [1, 2, 3, 4, 5], holidays: new Set(), sandwichCounts: false };
@@ -54,6 +54,12 @@ test("joiners by the 15th earn credit that month, later joiners from the next", 
 test("month range is inclusive and crosses years", () => {
   assert.deepEqual(monthRange("2026-11", "2027-02"), ["2026-11", "2026-12", "2027-01", "2027-02"]);
   assert.deepEqual(monthRange("2026-05", "2026-04"), []);
+});
+
+test("a day starts at midnight in the company timezone", () => {
+  assert.equal(startOfDay("2027-01-01", "Asia/Kolkata").toISOString(), "2026-12-31T18:30:00.000Z");
+  assert.equal(startOfDay("2027-01-01", "America/New_York").toISOString(), "2027-01-01T05:00:00.000Z");
+  assert.equal(startOfDay("2027-01-01", "UTC").toISOString(), "2027-01-01T00:00:00.000Z");
 });
 
 test("yearly quota is pro-rated by months left, rounded down to 0.5", () => {

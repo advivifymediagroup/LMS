@@ -44,6 +44,13 @@ export function monthRange(from: string, to: string): string[] {
   return out;
 }
 
+/** The moment `isoDate` begins in the company timezone. */
+export function startOfDay(isoDate: string, timeZone: string): Date {
+  const utc = new Date(isoDate + "T00:00:00Z");
+  const local = Date.parse(utc.toLocaleString("sv-SE", { timeZone }).replace(" ", "T") + "Z"); // sv-SE prints 2027-01-01 05:30:00
+  return new Date(2 * utc.getTime() - local);
+}
+
 /** Yearly quota for someone whose credit starts at `startMonth` that year, rounded down to 0.5. */
 export function proRatedQuota(quota: number, startMonth: string): number {
   const months = 13 - Number(startMonth.slice(5, 7));
