@@ -3,7 +3,7 @@
 import type { LeaveLedger } from "@prisma/client";
 import { db } from "./db";
 import { getSetting, probationEnd, todayIso } from "./leave";
-import { firstCreditMonth, monthRange, proRatedQuota, toIso } from "./leave-days";
+import { firstCreditMonth, monthRange, proRatedQuota, startOfDay, toIso } from "./leave-days";
 import { runMilestones } from "./milestones";
 import { sendPendingReminders } from "./notify";
 import { runAffiliateReminders } from "./notifications";
@@ -71,17 +71,18 @@ export async function runYearlyCredits(today: string) {
 
 /**
  * Closes last year: balance above a type's carry-forward cap expires.
- * Only rows created before Jan 1 count, so it gives the same answer whenever it runs.
+ * Only rows created before Jan 1 (company time) count, so it gives the same answer whenever it runs
+ * and never touches the new year's credits.
  */
 export async function runYearEnd(today: string) {
   const year = Number(today.slice(0, 4)) - 1;
   if (year < Number((await creditsFrom(today)).slice(0, 4))) return 0;
   const types = await db.leaveType.findMany({ where: { needsBalance: true, maxCarryForward: { not: null } } });
   if (!types.length) return 0;
-  // ponytail: cut-off is midnight UTC, not company timezone; only rows logged in the first 5.5 hours of Jan 1 IST could land on the wrong side.
+  const newYear = startOfDay(`${year + 1}-01-01`, await getSetting("timezone", "Asia/Kolkata"));
   const sums = await db.leaveLedger.groupBy({
     by: ["userId", "leaveTypeId"],
-    where: { leaveTypeId: { in: types.map((t) => t.id) }, createdAt: { lt: new Date(`${year + 1}-01-01T00:00:00Z`) }, user: { isActive: true } },
+    where: { leaveTypeId: { in: types.map((t) => t.id) }, createdAt: { lt: newYear }, user: { isActive: true } },
     _sum: { days: true },
   });
   const rows: NewRow[] = [];
