@@ -26,7 +26,7 @@ const listTasks: Tool = {
   def: {
     name: "list_tasks",
     description:
-      "Lists portal tasks the asking person is allowed to see: their own, their team's, or every team's for admins. " +
+      "Lists portal tasks the asking person is allowed to see: their own, ones they created, their team's, or every team's for admins. " +
       "Returns id, title, status, priority, due date, assignee, team and a link. Use it for any question about tasks, workload or what is due.",
     strict: true,
     input_schema: {
@@ -42,7 +42,7 @@ const listTasks: Tool = {
   },
   async run(me, input) {
     const { status, search, limit } = listTasksInput.parse(input);
-    const visible = me.role === "ADMIN" ? {} : { OR: [{ assigneeId: me.id }, ...(me.departmentId ? [{ departmentId: me.departmentId }] : [])] };
+    const visible = me.role === "ADMIN" ? {} : { OR: [{ assigneeId: me.id }, { createdById: me.id }, ...(me.departmentId ? [{ departmentId: me.departmentId }] : [])] };
     const statusWhere = status === "open" ? { status: { not: "DONE" as const } } : status === "done" ? { status: "DONE" as const } : {};
     const tasks = await db.task.findMany({
       where: { AND: [visible, statusWhere, ...search.split(/\s+/).filter(Boolean).map((w) => ({ title: { contains: w, mode: "insensitive" as const } }))] },

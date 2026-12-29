@@ -9,8 +9,8 @@ export default async function NewTaskPage({ searchParams }: PageProps<"/tasks/ne
   const me = await requireUser();
   const { team } = await searchParams;
   const all = await teamsWithMembers();
-  // Admins can add to any team; everyone else to their own.
-  const teams = me.role === "ADMIN" ? all : all.filter((t) => t.id === me.departmentId);
+  // Admins and team leads can add to any team; everyone else to their own.
+  const teams = me.role !== "EMPLOYEE" ? all : all.filter((t) => t.id === me.departmentId);
   const defaultTeam = Number(team) && teams.some((t) => t.id === Number(team)) ? Number(team) : me.departmentId ?? undefined;
 
   return (

@@ -19,7 +19,7 @@ Open **Ask Advivify** in the portal menu and type a question in plain words.
 **Updating tasks**
 - "Mark my login redirect task as done" / "Move the Alpha report to Friday" / "Add a task for me to call the client tomorrow"
 - A card shows exactly what will change. **Nothing is saved until you press Confirm.** Dismiss it if it's wrong, then ask again.
-- The task board's rules apply: you can change the status of tasks assigned to you, and the other details of tasks you created. Team leads can change any task in their team.
+- The task board's rules apply: you can change the status of tasks assigned to you, and the other details of tasks you created. Team leads can change any task in their team and assign new tasks to people in any team.
 - Confirm before you leave the page: the card goes away when you close it.
 
 **Drafting messages**

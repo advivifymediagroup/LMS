@@ -26,6 +26,18 @@ export function TaskFields({ teams, task, defaultTeam, defaultAssignee, canAssig
     form?.addEventListener("reset", back);
     return () => form?.removeEventListener("reset", back);
   };
+  // Keep team and assignee in step: picking a person picks their team, changing the team drops someone from another one.
+  const pickTeam = (el: HTMLSelectElement) => {
+    setTeamId(el.value);
+    const who = el.form!.elements.namedItem("assigneeId") as HTMLSelectElement;
+    if (who.value && !teams.find((t) => String(t.id) === el.value)?.users.some((u) => String(u.id) === who.value)) who.value = "";
+  };
+  const pickPerson = (el: HTMLSelectElement) => {
+    const team = teams.find((t) => t.users.some((u) => String(u.id) === el.value));
+    if (!team) return;
+    (el.form!.elements.namedItem("departmentId") as HTMLSelectElement).value = String(team.id);
+    setTeamId(String(team.id));
+  };
   const extra = TASK_FIELDS[teams.find((t) => String(t.id) === teamId)?.name ?? ""] ?? [];
   const values = (task?.fields ?? {}) as Record<string, string>;
   return (
@@ -41,7 +53,7 @@ export function TaskFields({ teams, task, defaultTeam, defaultAssignee, canAssig
       <div className="grid gap-3 sm:grid-cols-2">
         <div>
           <label className="label" htmlFor="departmentId">Team</label>
-          <select className="input" id="departmentId" name="departmentId" required ref={followReset} defaultValue={savedTeam} onChange={(e) => setTeamId(e.target.value)}>
+          <select className="input" id="departmentId" name="departmentId" required ref={followReset} defaultValue={savedTeam} onChange={(e) => pickTeam(e.target)}>
             <option value="" disabled>Choose…</option>
             {teams.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
           </select>
@@ -49,7 +61,7 @@ export function TaskFields({ teams, task, defaultTeam, defaultAssignee, canAssig
         <div>
           <label className="label" htmlFor="assigneeId">Assignee</label>
           {/* Grouped by team; the server checks the assignee belongs to the chosen team. */}
-          <select className="input" id="assigneeId" name="assigneeId" defaultValue={task?.assigneeId ?? defaultAssignee ?? ""}>
+          <select className="input" id="assigneeId" name="assigneeId" defaultValue={task?.assigneeId ?? defaultAssignee ?? ""} onChange={(e) => pickPerson(e.target)}>
             <option value="">Unassigned</option>
             {teams.map((t) => (
               <optgroup key={t.id} label={t.name}>

@@ -8,7 +8,7 @@ import { requireUser } from "@/lib/auth";
 import { writeAudit } from "@/lib/audit";
 import { db } from "@/lib/db";
 import { fromIso } from "@/lib/leave";
-import { canEditTask, canMoveTask, completedAt } from "@/lib/task-rules";
+import { canEditTask, canMoveTask, canViewTask, completedAt } from "@/lib/task-rules";
 import { checkTaskScope as checkScope } from "@/lib/task-scope";
 import { cleanTaskFields } from "@/lib/team-config";
 import type { FormState } from "../admin/actions";
@@ -44,7 +44,7 @@ export async function createTask(_: FormState, form: FormData): Promise<FormStat
     return t;
   });
   revalidatePath("/", "layout");
-  redirect(`/tasks/board?team=${task.departmentId}`);
+  redirect(`/tasks/board?team=${me.role === "LEAD" && task.departmentId !== me.departmentId ? "sent" : task.departmentId}`);
 }
 
 export async function updateTask(id: number, _: FormState, form: FormData): Promise<FormState> {
@@ -64,6 +64,8 @@ export async function updateTask(id: number, _: FormState, form: FormData): Prom
     await writeAudit(tx, { actorId: me.id, targetUserId: after.assigneeId, action: "UPDATE", entityType: "TASK", entityId: id, before, after });
   });
   revalidatePath("/", "layout");
+  // A lead who hands someone else's task to another team can no longer open it.
+  if (!canViewTask(me, { ...before, ...data })) redirect("/tasks/board");
   return { ok: "Task saved." };
 }
 
