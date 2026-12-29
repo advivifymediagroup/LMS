@@ -36,4 +36,5 @@ test("task visibility is per team", () => {
   assert.equal(canViewTask({ id: 3, role: "EMPLOYEE", departmentId: 2 }, t), false);
   assert.equal(canViewTask({ id: 4, role: "LEAD", departmentId: 2 }, t), false);
   assert.equal(canViewTask({ id: 5, role: "EMPLOYEE", departmentId: null }, { ...t, assigneeId: 5 }), true);
+  assert.equal(canViewTask({ id: 9, role: "LEAD", departmentId: 2 }, t), true, "a lead still sees a task they gave another team");
 });

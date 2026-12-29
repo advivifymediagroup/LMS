@@ -25,11 +25,13 @@ export default async function TaskPage({ params }: PageProps<"/tasks/[id]">) {
   const editable = canEditTask(me, task);
   const values = task.fields as Record<string, string>;
   const extra = (TASK_FIELDS[task.department?.name ?? ""] ?? []).filter((fd) => values[fd.key]);
-  const teams = me.role === "ADMIN" ? all : all.filter((t) => t.id === me.departmentId || t.id === task.departmentId);
+  const teams = me.role !== "EMPLOYEE" ? all : all.filter((t) => t.id === me.departmentId || t.id === task.departmentId);
+
+  const sent = me.role === "LEAD" && task.createdById === me.id && task.departmentId !== me.departmentId;
 
   return (
     <div className="max-w-2xl space-y-4">
-      <Link href={`/tasks/board?team=${task.departmentId ?? "all"}`} className="link text-sm">← {task.department?.name ?? "Task"} board</Link>
+      <Link href={`/tasks/board?team=${sent ? "sent" : task.departmentId ?? "all"}`} className="link text-sm">← {sent ? "Assigned by me" : `${task.department?.name ?? "Task"} board`}</Link>
       <div className="card space-y-3 mt-3">
         <div className="flex flex-wrap items-center gap-2">
           <span className="eyebrow">{task.department?.name ?? "No team"} · {task.kind}</span>

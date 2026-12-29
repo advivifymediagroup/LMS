@@ -45,7 +45,7 @@ export function canMoveTask(me: Actor, t: TaskRef): boolean {
   return canEditTask(me, t) || t.assigneeId === me.id;
 }
 
-/** Seeing a task at all: admins see every team; everyone else only their own team's tasks (and any assigned to them). */
+/** Seeing a task at all: admins see every team; everyone else their own team's tasks, plus any assigned to them or created by them. */
 export function canViewTask(me: Actor, t: TaskRef): boolean {
-  return me.role === "ADMIN" || t.assigneeId === me.id || (t.departmentId !== null && t.departmentId === me.departmentId);
+  return me.role === "ADMIN" || t.assigneeId === me.id || t.createdById === me.id || (t.departmentId !== null && t.departmentId === me.departmentId);
 }

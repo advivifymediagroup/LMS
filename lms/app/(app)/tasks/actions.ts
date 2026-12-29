@@ -8,7 +8,7 @@ import { requireUser } from "@/lib/auth";
 import { writeAudit } from "@/lib/audit";
 import { db } from "@/lib/db";
 import { fromIso } from "@/lib/leave";
-import { canEditTask, canMoveTask } from "@/lib/task-rules";
+import { canEditTask, canMoveTask, canViewTask } from "@/lib/task-rules";
 import { cleanTaskFields } from "@/lib/team-config";
 import type { FormState } from "../admin/actions";
 
@@ -27,7 +27,7 @@ const TaskInput = z.object({
 
 /** Checks the team and assignee are allowed for this user. Returns an error message or null. */
 async function checkScope(me: Awaited<ReturnType<typeof requireUser>>, departmentId: number, assigneeId: number | null) {
-  if (me.role !== "ADMIN" && departmentId !== me.departmentId) return "You can only add tasks to your own team.";
+  if (me.role === "EMPLOYEE" && departmentId !== me.departmentId) return "You can only add tasks to your own team.";
   if (!(await db.department.findUnique({ where: { id: departmentId } }))) return "That team doesn't exist.";
   if (assigneeId) {
     const a = await db.user.findUnique({ where: { id: assigneeId } });
@@ -56,7 +56,7 @@ export async function createTask(_: FormState, form: FormData): Promise<FormStat
     return t;
   });
   revalidatePath("/", "layout");
-  redirect(`/tasks/board?team=${task.departmentId}`);
+  redirect(`/tasks/board?team=${me.role === "LEAD" && task.departmentId !== me.departmentId ? "sent" : task.departmentId}`);
 }
 
 export async function updateTask(id: number, _: FormState, form: FormData): Promise<FormState> {
@@ -76,6 +76,8 @@ export async function updateTask(id: number, _: FormState, form: FormData): Prom
     await writeAudit(tx, { actorId: me.id, targetUserId: after.assigneeId, action: "UPDATE", entityType: "TASK", entityId: id, before, after });
   });
   revalidatePath("/", "layout");
+  // A lead who hands someone else's task to another team can no longer open it.
+  if (!canViewTask(me, { ...before, ...data })) redirect("/tasks/board");
   return { ok: "Task saved." };
 }
 
